@@ -93,6 +93,20 @@ func _run() -> void:
 	rig.reset_view()
 	_ok(rig.target_desired.is_equal_approx(CameraRig.TARGET) and is_equal_approx(rig.dist_desired, CameraRig.DIST) and is_equal_approx(rig.pitch_desired, CameraRig.PITCH_DEG) and absf(rig.yaw_desired) < 0.01, "C 复位：目标点/旋转/俯仰/距离全回默认")
 
+	# 1.9 音频：总管就绪 / 11 个 SFX + BGM 都在 / 静音开关
+	_ok(main.audio != null, "音频总管已建立")
+	var have := 0
+	for nm in ["switch", "jump", "land", "glide", "slip", "grow", "climb", "plate", "gate", "win", "reset"]:
+		if main.audio.has_stream(nm):
+			have += 1
+	_ok(have == 11, "11 个 SFX 已加载 (%d/11)" % have)
+	_ok(ResourceLoader.exists("res://assets/audio/bgm_toybox.wav"), "BGM 已就位")
+	main.audio.toggle_mute()
+	main.audio.play("switch")
+	_ok(main.audio.muted, "M → 静音（静音时 play 不报错）")
+	main.audio.toggle_mute()
+	_ok(not main.audio.muted, "M → 恢复")
+
 	# 2. 切换
 	main.set_active(2)
 	_ok(main.active_kind == 2 and main.chars[2].active and not main.chars[1].active, "切到木人")

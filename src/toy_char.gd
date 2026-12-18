@@ -1,5 +1,10 @@
 extends CharacterBody3D
 ## 玩具人控制器：WASD 移动，空格跳（纸人长按滑翔）+ 程序化「玩具感」动效（不花 Tripo 积分）。
+## 音效由 main 连这里的信号（jumped / landed / glide_changed）触发。
+
+signal jumped(kind: int)
+signal landed(kind: int)
+signal glide_changed(kind: int, on: bool)
 
 var kind: int = 1
 var char_name: String = ""
@@ -18,11 +23,16 @@ var anim_t: float = 0.0
 var cam_yaw: float = 0.0      # 当前镜头 yaw（弧度）——main 每帧喂进来，WASD 用它换算成相机相对方向
 
 var _space_was_down: bool = false
+var _was_on_floor: bool = true
+var _glide_prev: bool = false
 
 func _physics_process(delta: float) -> void:
 	if frozen or not active:
 		velocity = Vector3.ZERO
 		gliding = false
+		if _glide_prev:
+			_glide_prev = false
+			glide_changed.emit(kind, false)
 		_rest_pose(delta)
 		return
 
@@ -62,15 +72,23 @@ func _physics_process(delta: float) -> void:
 	_space_was_down = space_down
 	if is_on_floor() and jump_edge:
 		velocity.y = jump_speed
+		jumped.emit(kind)
 	# 纸人滑翔：空中 + 下落 + 按住空格
 	if can_glide and not is_on_floor() and velocity.y < 0.0 and space_down:
 		gliding = true
 	else:
 		gliding = false
+	if gliding != _glide_prev:
+		_glide_prev = gliding
+		glide_changed.emit(kind, gliding)
 
 	_update_facing(dir, delta)
 	_animate(delta, dir)
 	move_and_slide()
+	var on_floor: bool = is_on_floor()
+	if on_floor and not _was_on_floor:
+		landed.emit(kind)
+	_was_on_floor = on_floor
 
 # ---------- 程序化「玩具感」动效 ----------
 func _update_facing(dir: Vector3, delta: float) -> void:

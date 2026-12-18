@@ -5,6 +5,7 @@ extends Node3D
 
 const ToyChar = preload("res://src/toy_char.gd")
 const CameraRig = preload("res://src/camera_rig.gd")
+const AudioScript = preload("res://src/audio.gd")
 
 # ---------- 房间 / 玩具箱几何 ----------
 const BOX_X0 := -5.0
@@ -62,10 +63,14 @@ var _hud_hint: Label
 var _win_layer: CanvasLayer
 var _font: Font
 var cam_rig: Node
+var audio: Node
 
 # ---------- 入口 ----------
 func _ready() -> void:
 	_font = _load_ui_font()
+	audio = AudioScript.new()
+	audio.name = "Audio"
+	add_child(audio)
 	_build_env_and_camera()
 	_build_room()
 	_build_toybox()
@@ -305,6 +310,9 @@ func _build_chars() -> void:
 		c.add_child(arrow)
 		add_child(c)
 		chars[k] = c
+		c.jumped.connect(_on_char_jumped)
+		c.landed.connect(_on_char_landed)
+		c.glide_changed.connect(_on_char_glide)
 
 # ---------- HUD ----------
 func _make_label(parent: Node, fsize: int, color: Color = Color(0.22, 0.15, 0.08)) -> Label:
@@ -325,7 +333,7 @@ func _build_hud() -> void:
 
 	_hud_help = _make_label(layer, 16, Color(0.42, 0.32, 0.2))
 	_hud_help.position = Vector2(24, 50)
-	_hud_help.text = "WASD 移动 · 空格 跳（纸人长按滑翔）· E 互动 · 1/2/3 切换 · R 重置\n视角：长按 Q/Tab 旋转 · 左键拖动 转/俯仰 · 右键拖动平移 · 滚轮缩放 · Z/X 俯仰 · C 复位"
+	_hud_help.text = "WASD 移动 · 空格 跳（纸人长按滑翔）· E 互动 · 1/2/3 切换 · R 重置\n视角：长按 Q/Tab 旋转 · 左键拖动 转/俯仰 · 右键拖动平移 · 滚轮缩放 · Z/X 俯仰 · C 复位 · M 静音"
 
 	_hud_hint = _make_label(layer, 30)
 	_hud_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -368,6 +376,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				try_interact()
 			KEY_R:
 				reset_room()
+			KEY_M:
+				audio.toggle_mute()
+				_update_hud()
 
 # ---------- 角色切换 ----------
 func set_active(k: int, force: bool = false) -> void:
@@ -375,7 +386,10 @@ func set_active(k: int, force: bool = false) -> void:
 		return
 	if not force and (won or busy):
 		return
+	var changed: bool = (k != active_kind)
 	active_kind = k
+	if changed and not force:
+		audio.play("switch", float(AudioScript.CHAR_PITCH.get(k, 1.0)), -6.0)
 	for key in chars:
 		var c = chars[key]
 		c.active = (key == k)
@@ -410,6 +424,8 @@ func _check_plate() -> void:
 	if absf(m.position.x - PLATE_POS.x) < 0.55 and absf(m.position.z - PLATE_POS.z) < 0.55 and m.position.y < 0.9:
 		plate_pressed = true
 		gate_open = true
+		audio.play("plate", 1.0, -2.0)
+		get_tree().create_timer(0.22).timeout.connect(_on_gate_thud)
 		_tween = create_tween()
 		_tween.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 		_tween.tween_property(_hinge, "rotation:z", deg_to_rad(-95.0), 0.9)
@@ -422,6 +438,8 @@ func _check_win() -> void:
 		if c.position.x < EXIT_MIN.x or c.position.x > EXIT_MAX.x or c.position.z < EXIT_MIN.y or c.position.z > EXIT_MAX.y or c.position.y > 1.5:
 			return
 	won = true
+	audio.set_gliding(false)
+	audio.play("win", 1.0, 0.0)
 	for key in chars:
 		var c = chars[key]
 		c.active = false
@@ -446,6 +464,7 @@ func _try_slip(c) -> void:
 		return
 	busy = true
 	c.frozen = true
+	audio.play("slip", 1.0, -3.0)
 	_tween = create_tween()
 	_tween.tween_property(c, "scale", Vector3(1.4, 0.25, 1.0), 0.18)
 	_tween.tween_property(c, "position", SLIP_TARGET, 0.35).set_trans(Tween.TRANS_SINE)
@@ -464,6 +483,7 @@ func _try_wood(c) -> void:
 
 func _grow_vine() -> void:
 	vine_grown = true
+	audio.play("grow", 1.0, -3.0)
 	_vine_root.visible = true
 	_vine_root.scale = Vector3(1, 0.01, 1)
 	_tween = create_tween()
@@ -473,6 +493,7 @@ func _grow_vine() -> void:
 func _climb_wood(c) -> void:
 	busy = true
 	c.frozen = true
+	audio.play("climb", 1.0, -3.0)
 	_tween = create_tween()
 	_tween.tween_property(c, "position", WOOD_CLIMB_TOP, 0.9).set_trans(Tween.TRANS_SINE)
 	_tween.tween_property(c, "position", WOOD_OUT_POS, 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
@@ -482,12 +503,27 @@ func _on_action_done(c) -> void:
 	c.frozen = false
 	busy = false
 
+# ---------- 音效回调 ----------
+func _on_char_jumped(kind: int) -> void:
+	audio.play("jump", float(AudioScript.CHAR_PITCH.get(kind, 1.0)), -5.0)
+
+func _on_char_landed(kind: int) -> void:
+	audio.play("land", float(AudioScript.CHAR_PITCH.get(kind, 1.0)), -9.0)
+
+func _on_char_glide(kind: int, on: bool) -> void:
+	audio.set_gliding(on and not won)
+
+func _on_gate_thud() -> void:
+	audio.play("gate", 1.0, -2.0)
+
 # ---------- 重置 ----------
 func reset_room() -> void:
 	if _tween != null and _tween.is_valid():
 		_tween.kill()
 	busy = false
 	won = false
+	audio.set_gliding(false)
+	audio.play("reset", 1.0, -8.0)
 	_win_layer.visible = false
 	vine_grown = false
 	_vine_root.visible = false
@@ -512,7 +548,7 @@ func _update_hud() -> void:
 	if _hud_status == null:
 		return
 	var nm: String = String(CHAR_DEFS[active_kind]["name"])
-	_hud_status.text = "当前：%s      1 纸人 · 2 木人 · 3 金属人" % nm
+	_hud_status.text = "当前：%s      1 纸人 · 2 木人 · 3 金属人" % nm + ("      ·  静音" if audio != null and audio.muted else "")
 	var hint := ""
 	if not won and not busy:
 		var c = chars[active_kind]
