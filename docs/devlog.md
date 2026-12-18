@@ -1,6 +1,6 @@
 # 开发日志 Devlog — 《玩具人出逃记 Paper·Wood·Metal》
 
-> 3D 单人三只切换解谜（Lost Vikings 范式）× 玩具屋微缩景 ｜ 引擎 Godot 4.7.2 ｜ 仓库 `~/toy_escape`
+> 3D 单人三只切换解谜（Lost Vikings 范式）× 玩具屋微缩景 ｜ 引擎 Godot 4.7.2 ｜ 仓库 `~/paper-wood-metal`
 > 设计稿：`docs/design-v0.2.md` ｜ 里程碑：M0 灰盒 → M1 美术验证 → M2 美术管线 → M3 六室全通 → M4 打磨
 
 ## 2026-12-19 · 阶段 0：立项 & 设计稿 v0.2 定稿
@@ -105,3 +105,11 @@
 - 测试：test_m0 28 → **35 项**（+ 纵向拖动调俯仰 / 俯仰上下限 / 滚轮拉近 / 缩放下限 / 右键平移 / C 复位全部）；test_input 加「长按 Q 20 帧 → yaw_desired=−24.2°（非 90° 格）」PASS
 - 浏览器隔离复验（每步前 C 复位再测单项）：Tab 长按 → 中间角度（非 90 整）；滚轮 → 与 zoom_in 参考一致；右键拖 → 与 pan_exit 参考一致；左键纵向拖 → 与 pitch22 参考一致
 - 截图：`tests/capture_cam_states.gd` → screenshots/cam_{pitch22,pitch75,zoom_in,pan_exit}.png + cam_states_sheet.png
+
+## 2026-12-19 · 迁移：仓库落到 Godot 里新建的 `Paper-Wood-Metal` 工程
+
+- 用户新建了 Godot 工程 `~/paper-wood-metal`；把 `~/toy_escape` 整体迁入（含 `.git` 历史、`art/`、`build/`、`screenshots/`），旧目录已移除（单一来源）
+- **合并 project.godot**：保留原配置 + 采用新工程模板的 `window/stretch/mode="canvas_items"` / `aspect="expand"`（Web/窗口缩放时 HUD 等比），补 `config/description`、`config/icon`（沿用模板 icon.svg）
+  - 模板里的 `3d/physics_engine="Jolt Physics"` **没跟**——保持一致，避免滑翔/跳跃手感与既有测试漂移
+- 保留模板自带 `.editorconfig` / `.gitattributes`；`.gitignore` 加 `android/`
+- 验证：删 `.godot` 重新 `--import` → test_m0 **35/35**、test_input PASS、1280x720 截图正常、Web 导出 `index.pck` 5.71MB

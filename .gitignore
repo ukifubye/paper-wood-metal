@@ -5,4 +5,5 @@ screenshots/*
 !screenshots/.gdignore
 art/
 .DS_Store
+android/
 *.tmp
