@@ -24,6 +24,12 @@ func _wait_idle(main, max_frames: int = 900) -> void:
 		await process_frame
 		n += 1
 
+func _wait_cam(main, want: float, max_frames: int = 240) -> void:
+	var n := 0
+	while absf(wrapf(main.cam_rig.yaw - want, -180.0, 180.0)) > 0.5 and n < max_frames:
+		await process_frame
+		n += 1
+
 func _run() -> void:
 	await process_frame
 	var main = MainScript.new()
@@ -50,6 +56,20 @@ func _run() -> void:
 		"走路时模型有程序化动效 (pitch=%.2f roll=%.2f bob=%.3f)" % [p_anim.model.rotation.x, p_anim.model.rotation.z, p_anim.model.position.y])
 	p_anim.reset_anim()
 	_ok(p_anim.model.position == Vector3.ZERO and p_anim.facing == 0.0, "reset_anim 复位姿势")
+
+	# 1.7 相机 rig：Tab/Q 步进 90°（阻尼到位），C 复位
+	_ok(main.cam_rig != null and main.cam_rig.camera != null, "相机 rig 已建立")
+	main.cam_rig.rotate_by(90.0)
+	await _wait_cam(main, 90.0)
+	_ok(absf(wrapf(main.cam_rig.yaw - 90.0, -180.0, 180.0)) < 1.0, "视角 +90° 到位 (yaw=%.1f)" % main.cam_rig.yaw)
+	var cp: Vector3 = main.cam_rig.camera.position
+	_ok(cp.x > 10.0 and absf(cp.z - 0.5) < 0.3, "相机在 +X 侧机位 (%.1f, %.1f, %.1f)" % [cp.x, cp.y, cp.z])
+	main.cam_rig.rotate_by(90.0)
+	await _wait_cam(main, 180.0)
+	_ok(absf(absf(main.cam_rig.yaw) - 180.0) < 1.0, "再 +90° → 背面机位 (yaw=%.1f)" % main.cam_rig.yaw)
+	main.cam_rig.reset_view()
+	await _wait_cam(main, 0.0)
+	_ok(absf(wrapf(main.cam_rig.yaw, -180.0, 180.0)) < 1.0, "C 复位回正面机位 (yaw=%.1f)" % main.cam_rig.yaw)
 
 	# 2. 切换
 	main.set_active(2)

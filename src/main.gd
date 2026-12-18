@@ -4,6 +4,7 @@ extends Node3D
 ## 目标：三只都走进右侧的出口地毯 → 通关。
 
 const ToyChar = preload("res://src/toy_char.gd")
+const CameraRig = preload("res://src/camera_rig.gd")
 
 # ---------- 房间 / 玩具箱几何 ----------
 const BOX_X0 := -5.0
@@ -60,6 +61,7 @@ var _hud_help: Label
 var _hud_hint: Label
 var _win_layer: CanvasLayer
 var _font: Font
+var cam_rig: Node
 
 # ---------- 入口 ----------
 func _ready() -> void:
@@ -141,12 +143,10 @@ func _build_env_and_camera() -> void:
 	sun.shadow_enabled = true
 	add_child(sun)
 
-	var cam := Camera3D.new()
-	cam.name = "Cam"
-	cam.fov = 40.0
-	add_child(cam)
-	cam.look_at_from_position(Vector3(0.8, 11.0, 13.5), Vector3(-0.1, 0.9, 0.5), Vector3.UP)
-	cam.current = true
+	# 轨道相机 rig（Tab/Q 或左键拖动转视角，C 复位；见 src/camera_rig.gd）
+	cam_rig = CameraRig.new()
+	cam_rig.name = "CamRig"
+	add_child(cam_rig)
 
 # ---------- 房间 ----------
 func _build_room() -> void:
@@ -164,15 +164,23 @@ func _build_toybox() -> void:
 	var lid_col := Color(0.87, 0.69, 0.42)
 	# 箱底（顶面 y=0.3）
 	_add_box(self, Vector3(-3.0, 0.15, -0.5), Vector3(4.0, 0.3, 4.0), Color(0.70, 0.50, 0.28), true, "BoxFloor")
-	# 后墙 / 左墙
-	_add_box(self, Vector3(-3.0, 1.4, -2.625), Vector3(4.5, WALL_H, 0.25), card, true, "WallBack")
-	_add_box(self, Vector3(-5.125, 1.4, -0.5), Vector3(0.25, WALL_H, 4.5), card, true, "WallLeft")
-	# 右墙分成两段，中间留给“右侧小门”（z -1.2 .. 0.2）
-	_add_box(self, Vector3(-0.875, 1.4, -1.9125), Vector3(0.25, WALL_H, 1.425), card, true, "WallRightBack")
-	_add_box(self, Vector3(-0.875, 1.4, 0.9125), Vector3(0.25, WALL_H, 1.425), card, true, "WallRightFront")
-	# 前墙 = 截面化（diorama cutaway）：可见的是矮唇，碰撞仍是 2.2 高
+	# 四面墙 = 微缩景剖面（diorama cutaway）：可见的是矮唇（0.36 高）+ 四角细立柱撑住箱盖，
+	# 碰撞仍是 2.2 高的隐形墙 → 镜头转 90°/180°/-90° 后也能看清箱内（可旋转视角的前提）
+	var lip_h := 0.36
+	_add_box(self, Vector3(-3.0, 1.4, -2.625), Vector3(4.5, WALL_H, 0.25), card, true, "WallBackCollider", false)
+	_add_box(self, Vector3(-3.0, 0.48, -2.625), Vector3(4.5, lip_h, 0.25), card, false, "WallBackLip")
+	_add_box(self, Vector3(-5.125, 1.4, -0.5), Vector3(0.25, WALL_H, 4.5), card, true, "WallLeftCollider", false)
+	_add_box(self, Vector3(-5.125, 0.48, -0.5), Vector3(0.25, lip_h, 4.5), card, false, "WallLeftLip")
+	# 右墙分两段，中间留给“右侧小门”（z -1.2 .. 0.2）
+	_add_box(self, Vector3(-0.875, 1.4, -1.9125), Vector3(0.25, WALL_H, 1.425), card, true, "WallRightBackCollider", false)
+	_add_box(self, Vector3(-0.875, 0.48, -1.9125), Vector3(0.25, lip_h, 1.425), card, false, "WallRightBackLip")
+	_add_box(self, Vector3(-0.875, 1.4, 0.9125), Vector3(0.25, WALL_H, 1.425), card, true, "WallRightFrontCollider", false)
+	_add_box(self, Vector3(-0.875, 0.48, 0.9125), Vector3(0.25, lip_h, 1.425), card, false, "WallRightFrontLip")
 	_add_box(self, Vector3(-3.0, 1.4, 1.625), Vector3(4.5, WALL_H, 0.25), card, true, "WallFrontCollider", false)
-	_add_box(self, Vector3(-3.0, 0.48, 1.625), Vector3(4.5, 0.36, 0.25), card, false, "WallFrontLip")
+	_add_box(self, Vector3(-3.0, 0.48, 1.625), Vector3(4.5, lip_h, 0.25), card, false, "WallFrontLip")
+	# 四角细立柱（撑住箱盖的“展示盒框架”，不参与碰撞）
+	for cn in [Vector2(-4.97, -2.47), Vector2(-1.03, -2.47), Vector2(-4.97, 1.47), Vector2(-1.03, 1.47)]:
+		_add_box(self, Vector3(cn.x, 1.46, cn.y), Vector3(0.1, 2.32, 0.1), card.darkened(0.12), false, "BoxPost")
 	# 箱盖：盖住 x -5.8 .. -1.6，右边留 0.6 宽的缝（x -1.6 .. -1.0）
 	# 半透明（alpha 0.32），让俯视镜头能看见箱内三只（灰盒可读性）
 	_add_box(self, Vector3(-3.7, 2.61, -0.5), Vector3(4.2, 0.22, 4.2), lid_col, true, "Lid", true, 0.0, 0.32)
@@ -317,7 +325,7 @@ func _build_hud() -> void:
 
 	_hud_help = _make_label(layer, 16, Color(0.42, 0.32, 0.2))
 	_hud_help.position = Vector2(24, 50)
-	_hud_help.text = "WASD 移动 · 空格 跳（纸人长按滑翔）· E 互动 · 1/2/3 切换 · R 重置"
+	_hud_help.text = "WASD 移动 · 空格 跳（纸人长按滑翔）· E 互动 · 1/2/3 切换 · Tab/Q 转视角 · C 复位 · R 重置"
 
 	_hud_hint = _make_label(layer, 30)
 	_hud_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -384,6 +392,10 @@ func _process(_delta: float) -> void:
 	if not won:
 		_check_plate()
 		_check_win()
+	# 把相机朝向喂给三只角色（WASD 变成「相机相对」的移动方向）
+	var cy: float = cam_rig.yaw_rad() if cam_rig != null else 0.0
+	for key in chars:
+		chars[key].cam_yaw = cy
 	_update_hud()
 
 func _in_box(p: Vector3) -> bool:
@@ -491,6 +503,7 @@ func reset_room() -> void:
 		c.scale = Vector3.ONE
 		c.position = CHAR_DEFS[key]["spawn"]
 		c.reset_anim()
+	cam_rig.reset_view()
 	set_active(1, true)
 	_update_hud()
 

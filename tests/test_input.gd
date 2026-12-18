@@ -1,5 +1,7 @@
 extends SceneTree
-## 输入链路冒烟（无头）：注入 D 键按住 0.5s → 纸人应当向右移动
+## 输入链路冒烟（无头）：
+##   1) 注入 D 键按住 0.5s → 纸人向右(+X)移动并转身
+##   2) 相机 yaw 转 90° 后按住 W → 仍向「屏幕上方」= 世界 -X 移动（相机相对输入）
 ##   godot --headless --path . --script res://tests/test_input.gd
 
 const MainScript = preload("res://src/main.gd")
@@ -34,5 +36,27 @@ func _run() -> void:
 	print("is_key_pressed(D) while held = ", held)
 	print("paper x: %.2f -> %.2f (dx=%.2f)" % [x0, x1, x1 - x0])
 	print("facing: %.2f -> %.2f  (期望 +PI/2=%.2f)" % [yaw0, yaw1, PI * 0.5])
-	print("RESULT ", "PASS" if (held and x1 - x0 > 0.3 and absf(yaw1 - PI * 0.5) < 0.2) else "FAIL")
-	quit(0)
+	var ok1: bool = held and (x1 - x0 > 0.3) and absf(yaw1 - PI * 0.5) < 0.2
+	print("INPUT   ", "PASS" if ok1 else "FAIL")
+
+	# 2) 相机转 90°（+X 侧机位）后：W = 屏幕上方 = 世界 -X
+	main.cam_rig.yaw = 90.0
+	main.cam_rig.yaw_desired = 90.0
+	main.cam_rig.apply()
+	await process_frame
+	await process_frame
+	var x2: float = main.chars[1].position.x
+	var z2: float = main.chars[1].position.z
+	var cam_yaw_seen: float = main.chars[1].cam_yaw
+	_key(KEY_W, true)
+	for i in 30:
+		await process_frame
+	_key(KEY_W, false)
+	var x3: float = main.chars[1].position.x
+	var z3: float = main.chars[1].position.z
+	print("cam_yaw seen by char = %.2f rad (期望 1.57)" % cam_yaw_seen)
+	print("W with cam yaw 90: dx=%.2f dz=%.2f (期望 dx<0, dz≈0)" % [x3 - x2, z3 - z2])
+	var ok2: bool = absf(cam_yaw_seen - PI * 0.5) < 0.02 and (x3 - x2 < -0.3) and absf(z3 - z2) < 0.15
+	print("CAM-REL ", "PASS" if ok2 else "FAIL")
+	print("RESULT  ", "PASS" if (ok1 and ok2) else "FAIL")
+	quit(0 if (ok1 and ok2) else 1)

@@ -15,7 +15,7 @@ func _run() -> void:
 	root.add_child(main)
 	for i in 10:
 		await process_frame
-	var cam: Camera3D = main.get_node("Cam")
+	var cam: Camera3D = main.get_node("CamRig/Cam")
 	for k in [1, 2, 3]:
 		main.set_active(k)
 		var ch = main.chars[k]

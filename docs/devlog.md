@@ -76,3 +76,16 @@
   - 预览：`tests/capture_anim.gd` → `screenshots/anim_walk.gif`（20 帧 3 列）+ `anim_walk_sheet.png`
 - **Web 实跑复验**：1K 模型渲染正常；CDP 按 3 → 金属人；按住 D → 金属人走到右墙、提示变「太重爬不了藤——找箱里的压力板」✓
   - 坑：后台标签页 `visibilityState=hidden` 时 rAF 被节流，看起来像“按键没反应”——`Page.bringToFront` 后再测
+
+## 2026-12-19 · 阶段 5：可旋转视角（对齐 Magic_Machines 的相机手感）
+
+- 新增 `src/camera_rig.gd`（结构照搬 Magic_Machines 的 camera_rig：目标点 + yaw + 固定俯仰 38° + 距离 16.5，FOV 40；指数阻尼 1−exp(−10·Δt)，帧率无关）
+  - **Tab 顺时针 90° ／ Q 逆时针 90°**（四个正交机位，落点自动吸附 90° 网格）；**C 视角复位**；**左键拖动**自由旋转（0.22°/px，同 Magic_Machines），松手吸附到最近 90°
+  - 相机 = `TARGET + 球面方向(yaw, pitch) × DIST`
+- **相机相对输入**：main 每帧把 `cam_rig.yaw_rad()` 喂给三只的 `cam_yaw`，toy_char 用 fwd/right 换算 → 转 90° 后 W 仍是屏幕上方（与 Magic_Machines 同一套公式）
+- **改了房间可读性（转视角的前提）**：原来只有前墙是截面矮唇，其余三面是 2.2 高实墙 → 转到 90°/180°/−90° 时箱内三只会被墙挡住
+  - 现在四面墙都是「矮唇 0.36 + 隐形全高碰撞」，加 4 根细立柱撑箱盖（微缩展示盒框架）→ 四个机位都能看到箱内三只
+- 测试：test_m0 23 → **28 项**（+ 相机 rig 建立 / +90° 到位 / +X 侧机位 / 背面 180° / C 复位）；test_input 增加「相机 yaw=90° 按 W → 世界 −X」(dx=−1.99, dz=0.00)
+- 截图：`tests/capture_views.gd` → screenshots/view_{0,90,180,−90}.png + views_sheet.png
+- Web 实跑：Tab×2 → 0→90→180、Q → 90、C → 0（截图相关性比对确认）；拖拽在 Web 高分屏下相对像素会偏快约一倍（与 Magic_Machines 一致，接受）
+- 坑：浏览器后台标签页 rAF 被节流会像"按键没反应"——每步前 `Page.bringToFront`

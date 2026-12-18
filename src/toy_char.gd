@@ -15,6 +15,7 @@ var model: Node3D = null      # 外观包裹层：程序化动效（bob / pitch 
 var mesh_node: Node3D = null  # 真正的模型（GLB 或胶囊回退），静态朝向补偿在它身上
 var facing: float = 0.0       # 世界朝向：+Z 为 0，atan2(dir.x, dir.z)
 var anim_t: float = 0.0
+var cam_yaw: float = 0.0      # 当前镜头 yaw（弧度）——main 每帧喂进来，WASD 用它换算成相机相对方向
 
 var _space_was_down: bool = false
 
@@ -33,18 +34,22 @@ func _physics_process(delta: float) -> void:
 	else:
 		gliding = false
 
-	# 输入（固定镜头：W=-Z, S=+Z, A=-X, D=+X）
-	var dir := Vector3.ZERO
+	# 输入（相机相对：W=屏幕上方；镜头转 90° 后 W 仍然是「屏幕上方」）
+	var v := Vector2.ZERO
 	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
-		dir.x -= 1.0
+		v.x -= 1.0
 	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
-		dir.x += 1.0
+		v.x += 1.0
 	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
-		dir.z -= 1.0
+		v.y -= 1.0
 	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
-		dir.z += 1.0
-	if dir.length() > 0.001:
-		dir = dir.normalized()
+		v.y += 1.0
+	var dir := Vector3.ZERO
+	if v.length() > 0.001:
+		v = v.normalized()
+		var fwd := Vector3(-sin(cam_yaw), 0.0, -cos(cam_yaw))    # 屏幕上方 = 镜头朝向的水平投影
+		var right := Vector3(cos(cam_yaw), 0.0, -sin(cam_yaw))
+		dir = right * v.x - fwd * v.y
 	var spd: float = move_speed
 	if gliding:
 		spd = move_speed * 0.85
