@@ -1,0 +1,98 @@
+extends SceneTree
+## M0 逻辑冒烟测试（无头）：
+##   godot --headless --path . --script res://tests/test_m0.gd
+
+const MainScript = preload("res://src/main.gd")
+
+var checks := 0
+var failures := 0
+
+func _ok(cond: bool, msg: String) -> void:
+	checks += 1
+	if cond:
+		print("PASS  " + msg)
+	else:
+		failures += 1
+		print("FAIL  " + msg)
+
+func _initialize() -> void:
+	_run()
+
+func _wait_idle(main, max_frames: int = 900) -> void:
+	var n := 0
+	while main.busy and n < max_frames:
+		await process_frame
+		n += 1
+
+func _run() -> void:
+	await process_frame
+	var main = MainScript.new()
+	root.add_child(main)
+	await process_frame
+	await process_frame
+
+	# 1. 初始状态
+	_ok(main.active_kind == 1, "初始激活纸人")
+	_ok(main.chars.size() == 3, "三只角色已生成")
+	_ok(main.chars[1].active and not main.chars[2].active and not main.chars[3].active, "只有纸人 active")
+
+	# 2. 切换
+	main.set_active(2)
+	_ok(main.active_kind == 2 and main.chars[2].active and not main.chars[1].active, "切到木人")
+	main.set_active(3)
+	_ok(main.active_kind == 3 and main.chars[3].active and not main.chars[2].active, "切到金属人")
+
+	# 3. 纸人溜缝 → 箱盖上
+	main.set_active(1)
+	var paper = main.chars[1]
+	paper.position = Vector3(-1.35, 0.3, 1.05)
+	await process_frame
+	main.try_interact()
+	await _wait_idle(main)
+	_ok(main.chars[1].position.y > 2.5, "纸人溜缝到箱盖上 (y=%.2f)" % main.chars[1].position.y)
+	_ok(not main._in_box(main.chars[1].position), "纸人已不在箱内")
+	_ok(absf(main.chars[1].scale.y - 1.0) < 0.01, "溜缝后纸人恢复原大")
+
+	# 4. 木人：生长 + 攀藤
+	main.set_active(2)
+	var wood = main.chars[2]
+	wood.position = Vector3(-2.0, 0.3, -1.9)
+	await process_frame
+	main.try_interact()
+	_ok(main.vine_grown, "木人在土里长出藤梯")
+	await process_frame
+	wood.position = Vector3(-1.36, 0.3, 0.95)
+	await process_frame
+	main.try_interact()
+	await _wait_idle(main)
+	_ok(wood.position.x > -0.7 and wood.position.y < 0.5, "木人攀藤出箱 (x=%.2f, y=%.2f)" % [wood.position.x, wood.position.y])
+
+	# 5. 金属人：压力板 → 前门打开
+	main.set_active(3)
+	var metal = main.chars[3]
+	metal.position = Vector3(-4.3, 0.3, -1.95)
+	await process_frame
+	await process_frame
+	_ok(main.plate_pressed, "金属人压住压力板")
+	_ok(main.gate_open, "右侧小门已打开")
+	await create_timer(1.2).timeout
+	_ok(absf(main._hinge.rotation.z - deg_to_rad(-95.0)) < 0.05, "门板已翻成斜坡 (rotZ=%.2f)" % rad_to_deg(main._hinge.rotation.z))
+
+	# 6. 三只进退出区 → 通关
+	paper.position = Vector3(4.4, 0.0, 1.4)
+	wood.position = Vector3(5.0, 0.0, 1.4)
+	metal.position = Vector3(5.6, 0.0, 1.4)
+	await process_frame
+	await process_frame
+	_ok(main.won, "三只进退出区 → 通关")
+
+	# 7. 重置
+	main.reset_room()
+	await process_frame
+	_ok(not main.won and not main.vine_grown and not main.plate_pressed and not main.gate_open, "R 重置全部状态")
+	_ok(main.active_kind == 1, "重置后回到纸人")
+	_ok(not main.chars[1].active == false, "纸人重新可操控")
+
+	print("-----")
+	print("Total: %d, Failures: %d" % [checks, failures])
+	quit(0 if failures == 0 else 1)

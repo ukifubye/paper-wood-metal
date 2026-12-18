@@ -1,0 +1,63 @@
+# 玩具人出逃记 Paper·Wood·Metal — M0 灰盒切片
+
+3D 玩具屋微缩景（diorama）+ 单人三只切换解谜。本仓库当前是 **M0 灰盒切片**：
+只有「玩具箱」一间房，用胶囊体占位验证玩法与链路。
+
+- 设计稿：`docs/design-v0.2.md`
+- 引擎：Godot 4.7.2（GDScript，GL Compatibility，可导出 Web）
+- 已验证：逻辑测试 17/17 ✅ · 桌面截图 ✅ · Web 导出 + 浏览器实跑（中文正常）✅
+
+## 运行
+
+```bash
+# 桌面打开
+godot --path .
+
+# 无头逻辑测试（17 项）
+godot --headless --path . --script res://tests/test_m0.gd
+
+# 截图（非无头；可选状态 slip / win）
+godot --path . --resolution 1280x720 --script res://tests/capture.gd -- "$PWD/screenshots/m0_initial.png" [slip|win]
+
+# Web 导出 + 本地预览
+godot --headless --path . --export-release "Web" build/web/index.html
+cd build/web && python3 -m http.server 8765   # 打开 http://localhost:8765/index.html
+```
+
+## 操作
+
+| 按键 | 动作 |
+|---|---|
+| WASD / 方向键 | 移动当前角色 |
+| 空格 | 跳；纸人在空中**长按** = 滑翔 |
+| E | 情境互动（溜缝 / 生长 / 攀藤） |
+| 1 · 2 · 3 | 切换角色（未操控的两只原地定格） |
+| R | 重置本房间 |
+
+## 通关流程（玩具箱）
+
+1. **纸人**：走到箱内右前角的"缝"下 → E 溜缝 → 落到箱盖上 → 走到盖沿跳下、长按空格滑翔到地面
+2. **木人**：走到箱底后角的土堆 → E 生长（长出藤梯）→ 走到右侧藤下 → E 攀藤出箱
+3. **金属人**：太重、爬不了藤 → 走到箱内左后角的**压力板**上 → 右侧小门翻下变成斜坡 → 走门出去
+4. 三只都站上右侧**橙色地毯** → 通关
+
+## 目录
+
+```
+src/main.gd            场景搭建 / 状态机 / 互动 / HUD（纯代码建场景）
+src/toy_char.gd        CharacterBody3D 控制器（移动 / 跳跃 / 滑翔）
+tests/test_m0.gd       无头逻辑测试（SceneTree 脚本）
+tests/capture.gd       截图探针
+scripts/subset_font.py 重新生成中文字体子集（Noto Sans SC，SIL OFL）
+assets/fonts/CJK.ttf   嵌入字体（Web 必需，否则中文变豆腐块）
+docs/design-v0.2.md    设计稿 v0.2
+screenshots/           本地截图（.gdignore，不进包）
+```
+
+## 已知约定 / 坑
+
+- **前墙截面化**：可见的只是一条矮唇，碰撞仍是全高——否则 3/4 俯视镜头看不到箱内三只。
+- **箱盖半透明（alpha 0.32）+ 箱内 OmniLight**：保证俯视可读性。
+- **`screenshots/` 与 `build/` 放了 `.gdignore`**：防止截图被当资源打进 `.pck`（曾从 114KB 涨到 588KB）。
+- 改了任何显示中文的文案后，重跑 `python3 scripts/subset_font.py /tmp/mm_font/NotoSansSC-Regular.ttf` 再 `godot --headless --path . --import`。
+- 谜题元素全部是确定性状态机；不用刚体物理算谜题。

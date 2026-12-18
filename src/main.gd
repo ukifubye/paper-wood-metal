@@ -1,0 +1,509 @@
+extends Node3D
+## M0 灰盒切片：玩具箱房间
+## 三只玩具人（纸/木/金属）轮流操控：纸人溜缝+滑翔，木人生长+攀藤，金属人压重开门。
+## 目标：三只都走进右侧的出口地毯 → 通关。
+
+const ToyChar = preload("res://src/toy_char.gd")
+
+# ---------- 房间 / 玩具箱几何 ----------
+const BOX_X0 := -5.0
+const BOX_X1 := -1.0
+const BOX_Z0 := -2.5
+const BOX_Z1 := 1.5
+const BOX_FLOOR_Y := 0.3
+const WALL_H := 2.2
+const LID_TOP := 2.72
+
+# ---------- 交互锚点 ----------
+const SLIT_ANCHOR := Vector2(-1.35, 1.05)      # 箱内右前角：箱盖的缝
+const SLIP_TARGET := Vector3(-2.15, LID_TOP, 0.95)  # 纸人溜缝后落在箱盖上
+const SOIL_POS := Vector3(-2.0, 0.30, -1.9)    # 土堆
+const VINE_POS := Vector3(-1.36, 0.30, 0.95)   # 藤梯底部
+const PLATE_POS := Vector3(-4.3, 0.30, -1.95)  # 压力板
+const WOOD_CLIMB_TOP := Vector3(-1.36, 2.55, 0.95)
+const WOOD_OUT_POS := Vector3(0.45, 0.0, 0.95)
+
+const EXIT_MIN := Vector2(3.4, 0.3)
+const EXIT_MAX := Vector2(6.6, 2.9)
+
+const CHAR_DEFS := {
+	1: {"name": "纸人", "speed": 5.2, "jump": 5.4, "radius": 0.26, "height": 0.92,
+		"color": Color(0.99, 0.97, 0.92), "spawn": Vector3(-4.2, 0.3, 0.6)},
+	2: {"name": "木人", "speed": 4.1, "jump": 4.9, "radius": 0.30, "height": 1.02,
+		"color": Color(0.55, 0.32, 0.12), "spawn": Vector3(-3.0, 0.3, -0.4)},
+	3: {"name": "金属人", "speed": 2.9, "jump": 2.4, "radius": 0.34, "height": 1.12,
+		"color": Color(0.35, 0.55, 0.85), "spawn": Vector3(-2.2, 0.3, 0.8)},
+}
+
+# ---------- 状态 ----------
+var chars: Dictionary = {}
+var active_kind: int = 1
+var busy: bool = false
+var won: bool = false
+var vine_grown: bool = false
+var gate_open: bool = false
+var plate_pressed: bool = false
+
+var _tween: Tween
+var _hinge: Node3D
+var _vine_root: Node3D
+var _hud_status: Label
+var _hud_help: Label
+var _hud_hint: Label
+var _win_layer: CanvasLayer
+var _font: Font
+
+# ---------- 入口 ----------
+func _ready() -> void:
+	_font = _load_ui_font()
+	_build_env_and_camera()
+	_build_room()
+	_build_toybox()
+	_build_vine()
+	_build_props()
+	_build_chars()
+	_build_hud()
+	set_active(1, true)
+	_update_hud()
+
+# ---------- 字体（Web 必须用嵌入字体，否则中文成豆腐块） ----------
+func _load_ui_font() -> Font:
+	var path := "res://assets/fonts/CJK.ttf"
+	if ResourceLoader.exists(path):
+		var f = load(path)
+		if f != null:
+			return f
+	var sf := SystemFont.new()
+	sf.font_names = PackedStringArray(["PingFang SC", "Hiragino Sans GB", "Heiti SC", "STHeiti"])
+	return sf
+
+# ---------- 材质 / 方块工具 ----------
+func _mat(color: Color, rough: float = 0.85, metal: float = 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.roughness = rough
+	m.metallic = metal
+	return m
+
+func _add_box(parent: Node, pos: Vector3, size: Vector3, color: Color, collide: bool = true, node_name: String = "Box", show_mesh: bool = true, metallic: float = 0.0, alpha: float = 1.0) -> Node3D:
+	var holder := Node3D.new()
+	holder.name = node_name
+	holder.position = pos
+	if collide:
+		var sb := StaticBody3D.new()
+		var cs := CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		shape.size = size
+		cs.shape = shape
+		sb.add_child(cs)
+		holder.add_child(sb)
+	var mi := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mi.mesh = mesh
+	var m := _mat(color, 0.85, metallic)
+	if alpha < 1.0:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_color = Color(color.r, color.g, color.b, alpha)
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mi.material_override = m
+	if alpha < 1.0:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visible = show_mesh
+	holder.add_child(mi)
+	parent.add_child(holder)
+	return holder
+
+# ---------- 环境 / 相机 ----------
+func _build_env_and_camera() -> void:
+	var we := WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.96, 0.91, 0.83)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(1.0, 0.96, 0.9)
+	env.ambient_light_energy = 0.55
+	we.environment = env
+	add_child(we)
+
+	var sun := DirectionalLight3D.new()
+	sun.name = "Sun"
+	sun.rotation_degrees = Vector3(-52, -38, 0)
+	sun.light_energy = 1.25
+	sun.shadow_enabled = true
+	add_child(sun)
+
+	var cam := Camera3D.new()
+	cam.name = "Cam"
+	cam.fov = 40.0
+	add_child(cam)
+	cam.look_at_from_position(Vector3(0.8, 11.0, 13.5), Vector3(-0.1, 0.9, 0.5), Vector3.UP)
+	cam.current = true
+
+# ---------- 房间 ----------
+func _build_room() -> void:
+	# 地板
+	_add_box(self, Vector3(0, -0.25, 0), Vector3(18, 0.5, 12), Color(0.78, 0.62, 0.45), true, "Floor")
+	# 隐形边界墙
+	_add_box(self, Vector3(-9.25, 2.0, 0), Vector3(0.5, 4.0, 12.5), Color(0.5, 0.5, 0.5), true, "BoundL", false)
+	_add_box(self, Vector3(9.25, 2.0, 0), Vector3(0.5, 4.0, 12.5), Color(0.5, 0.5, 0.5), true, "BoundR", false)
+	_add_box(self, Vector3(0, 2.0, -6.25), Vector3(18.5, 4.0, 0.5), Color(0.5, 0.5, 0.5), true, "BoundB", false)
+	_add_box(self, Vector3(0, 2.0, 6.25), Vector3(18.5, 4.0, 0.5), Color(0.5, 0.5, 0.5), true, "BoundF", false)
+
+# ---------- 玩具箱 ----------
+func _build_toybox() -> void:
+	var card := Color(0.80, 0.60, 0.35)
+	var lid_col := Color(0.87, 0.69, 0.42)
+	# 箱底（顶面 y=0.3）
+	_add_box(self, Vector3(-3.0, 0.15, -0.5), Vector3(4.0, 0.3, 4.0), Color(0.70, 0.50, 0.28), true, "BoxFloor")
+	# 后墙 / 左墙
+	_add_box(self, Vector3(-3.0, 1.4, -2.625), Vector3(4.5, WALL_H, 0.25), card, true, "WallBack")
+	_add_box(self, Vector3(-5.125, 1.4, -0.5), Vector3(0.25, WALL_H, 4.5), card, true, "WallLeft")
+	# 右墙分成两段，中间留给“右侧小门”（z -1.2 .. 0.2）
+	_add_box(self, Vector3(-0.875, 1.4, -1.9125), Vector3(0.25, WALL_H, 1.425), card, true, "WallRightBack")
+	_add_box(self, Vector3(-0.875, 1.4, 0.9125), Vector3(0.25, WALL_H, 1.425), card, true, "WallRightFront")
+	# 前墙 = 截面化（diorama cutaway）：可见的是矮唇，碰撞仍是 2.2 高
+	_add_box(self, Vector3(-3.0, 1.4, 1.625), Vector3(4.5, WALL_H, 0.25), card, true, "WallFrontCollider", false)
+	_add_box(self, Vector3(-3.0, 0.48, 1.625), Vector3(4.5, 0.36, 0.25), card, false, "WallFrontLip")
+	# 箱盖：盖住 x -5.8 .. -1.6，右边留 0.6 宽的缝（x -1.6 .. -1.0）
+	# 半透明（alpha 0.32），让俯视镜头能看见箱内三只（灰盒可读性）
+	_add_box(self, Vector3(-3.7, 2.61, -0.5), Vector3(4.2, 0.22, 4.2), lid_col, true, "Lid", true, 0.0, 0.32)
+
+	# 右侧小门（铰链在底边）：一开始关着，金属人踩压力板后向外翻下变成斜坡（绕 Z 轴）
+	_hinge = Node3D.new()
+	_hinge.name = "GateHinge"
+	_hinge.position = Vector3(-0.88, 0.2, -0.5)
+	add_child(_hinge)
+	_add_box(_hinge, Vector3(0, 1.1, 0), Vector3(0.22, 2.2, 1.4), Color(0.93, 0.80, 0.50), true, "GatePanel")
+	_add_box(_hinge, Vector3(0.13, 1.1, 0.45), Vector3(0.08, 0.16, 0.16), Color(0.35, 0.25, 0.14), false, "GateKnob")
+
+	# 箱内补光：俯视镜头下让箱里三只看得清（不然阴影里全糊成一片棕）
+	var box_light := OmniLight3D.new()
+	box_light.name = "BoxLight"
+	box_light.position = Vector3(-3.0, 2.15, 0.2)
+	box_light.omni_range = 6.0
+	box_light.light_energy = 1.8
+	box_light.light_color = Color(1.0, 0.95, 0.85)
+	add_child(box_light)
+
+# ---------- 藤梯（初始隐藏） ----------
+func _build_vine() -> void:
+	_vine_root = Node3D.new()
+	_vine_root.name = "Vine"
+	_vine_root.position = VINE_POS
+	add_child(_vine_root)
+	var green := Color(0.36, 0.62, 0.28)
+	# 两根立杆
+	_add_box(_vine_root, Vector3(0, 1.15, 0.26), Vector3(0.08, 2.3, 0.08), green, false, "VinePoleA")
+	_add_box(_vine_root, Vector3(0, 1.15, -0.26), Vector3(0.08, 2.3, 0.08), green, false, "VinePoleB")
+	# 横档
+	for i in range(7):
+		_add_box(_vine_root, Vector3(0, 0.3 + i * 0.33, 0), Vector3(0.55, 0.07, 0.12), green, false, "VineRung%d" % i)
+	_vine_root.visible = false
+
+# ---------- 道具：土堆 / 压力板 / 出口地毯 ----------
+func _build_props() -> void:
+	_add_box(self, Vector3(SOIL_POS.x, 0.33, SOIL_POS.z), Vector3(0.9, 0.06, 0.9), Color(0.35, 0.25, 0.15), false, "Soil")
+	_add_box(self, Vector3(PLATE_POS.x, 0.33, PLATE_POS.z), Vector3(0.95, 0.06, 0.95), Color(0.95, 0.78, 0.3), false, "Plate")
+	_add_box(self, Vector3(5.0, 0.015, 1.6), Vector3(3.2, 0.03, 2.6), Color(0.95, 0.62, 0.4), false, "ExitRug")
+	# 出口标记：一根小旗杆 + 旗面
+	_add_box(self, Vector3(5.0, 0.5, 0.35), Vector3(0.06, 1.0, 0.06), Color(0.45, 0.3, 0.2), false, "FlagPole")
+	_add_box(self, Vector3(5.22, 0.85, 0.35), Vector3(0.4, 0.26, 0.04), Color(0.95, 0.42, 0.3), false, "Flag")
+
+# ---------- 三只角色 ----------
+func _build_chars() -> void:
+	for k in [1, 2, 3]:
+		var d: Dictionary = CHAR_DEFS[k]
+		var c = ToyChar.new()
+		c.name = "Char%d" % k
+		c.kind = k
+		c.char_name = String(d["name"])
+		c.move_speed = float(d["speed"])
+		c.jump_speed = float(d["jump"])
+		c.can_glide = (k == 1)
+		c.position = d["spawn"]
+		c.collision_layer = 2
+		c.collision_mask = 1
+		var radius: float = float(d["radius"])
+		var height: float = float(d["height"])
+		# 碰撞胶囊
+		var col := CollisionShape3D.new()
+		var cap := CapsuleShape3D.new()
+		cap.radius = radius
+		cap.height = height
+		col.shape = cap
+		col.position = Vector3(0, height * 0.5, 0)
+		c.add_child(col)
+		# 胶囊网格
+		var mi := MeshInstance3D.new()
+		var mesh := CapsuleMesh.new()
+		mesh.radius = radius
+		mesh.height = height
+		mi.mesh = mesh
+		mi.position = Vector3(0, height * 0.5, 0)
+		mi.material_override = _mat(d["color"], 0.7 if k != 3 else 0.3, 0.0 if k != 3 else 0.75)
+		c.add_child(mi)
+		# 脚下光圈（当前角色可见）
+		var ring := MeshInstance3D.new()
+		var rm := CylinderMesh.new()
+		rm.top_radius = radius * 1.75
+		rm.bottom_radius = radius * 1.75
+		rm.height = 0.04
+		ring.mesh = rm
+		ring.position = Vector3(0, 0.02, 0)
+		ring.material_override = _mat(Color(1.0, 0.82, 0.28), 0.5)
+		ring.name = "Ring"
+		ring.visible = false
+		c.add_child(ring)
+		# 头顶箭头（当前角色可见）
+		var arrow := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.0
+		cm.bottom_radius = 0.15
+		cm.height = 0.3
+		arrow.mesh = cm
+		arrow.position = Vector3(0, height + 0.5, 0)
+		arrow.rotation_degrees = Vector3(180, 0, 0)
+		arrow.material_override = _mat(Color(1.0, 0.8, 0.25), 0.4)
+		arrow.name = "Arrow"
+		arrow.visible = false
+		c.add_child(arrow)
+		add_child(c)
+		chars[k] = c
+
+# ---------- HUD ----------
+func _make_label(parent: Node, fsize: int, color: Color = Color(0.22, 0.15, 0.08)) -> Label:
+	var l := Label.new()
+	l.add_theme_font_override("font", _font)
+	l.add_theme_font_size_override("font_size", fsize)
+	l.add_theme_color_override("font_color", color)
+	parent.add_child(l)
+	return l
+
+func _build_hud() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+
+	_hud_status = _make_label(layer, 22)
+	_hud_status.position = Vector2(24, 14)
+	_hud_status.text = ""
+
+	_hud_help = _make_label(layer, 16, Color(0.42, 0.32, 0.2))
+	_hud_help.position = Vector2(24, 50)
+	_hud_help.text = "WASD 移动 · 空格 跳（纸人长按滑翔）· E 互动 · 1/2/3 切换 · R 重置"
+
+	_hud_hint = _make_label(layer, 30)
+	_hud_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hud_hint.position = Vector2(340, 610)
+	_hud_hint.size = Vector2(600, 60)
+
+	_win_layer = CanvasLayer.new()
+	_win_layer.visible = false
+	add_child(_win_layer)
+	var win_bg := ColorRect.new()
+	win_bg.color = Color(0.12, 0.08, 0.04, 0.72)
+	win_bg.position = Vector2(0, 0)
+	win_bg.size = Vector2(1280, 720)
+	_win_layer.add_child(win_bg)
+	var wl := _make_label(_win_layer, 64, Color(1.0, 0.93, 0.72))
+	wl.text = "逃出玩具箱！"
+	wl.position = Vector2(0, 255)
+	wl.size = Vector2(1280, 100)
+	wl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var wl2 := _make_label(_win_layer, 26, Color(1.0, 0.93, 0.72))
+	wl2.text = "M0 灰盒切片通关 · 按 R 重开"
+	wl2.position = Vector2(0, 380)
+	wl2.size = Vector2(1280, 50)
+	wl2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+# ---------- 输入 ----------
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey:
+		var ke := event as InputEventKey
+		if not ke.pressed or ke.echo:
+			return
+		match ke.keycode:
+			KEY_1:
+				set_active(1)
+			KEY_2:
+				set_active(2)
+			KEY_3:
+				set_active(3)
+			KEY_E:
+				try_interact()
+			KEY_R:
+				reset_room()
+
+# ---------- 角色切换 ----------
+func set_active(k: int, force: bool = false) -> void:
+	if not chars.has(k):
+		return
+	if not force and (won or busy):
+		return
+	active_kind = k
+	for key in chars:
+		var c = chars[key]
+		c.active = (key == k)
+		var ring: Node = c.get_node_or_null("Ring")
+		if ring != null:
+			ring.set("visible", key == k)
+		var arr: Node = c.get_node_or_null("Arrow")
+		if arr != null:
+			arr.set("visible", key == k)
+	_update_hud()
+
+# ---------- 每帧 ----------
+func _process(_delta: float) -> void:
+	if not won:
+		_check_plate()
+		_check_win()
+	_update_hud()
+
+func _in_box(p: Vector3) -> bool:
+	return p.x > BOX_X0 - 0.05 and p.x < BOX_X1 + 0.05 and p.z > BOX_Z0 - 0.05 and p.z < BOX_Z1 + 0.05 and p.y < 2.4
+
+func _check_plate() -> void:
+	if plate_pressed:
+		return
+	var m = chars.get(3)
+	if m == null:
+		return
+	if absf(m.position.x - PLATE_POS.x) < 0.55 and absf(m.position.z - PLATE_POS.z) < 0.55 and m.position.y < 0.9:
+		plate_pressed = true
+		gate_open = true
+		_tween = create_tween()
+		_tween.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+		_tween.tween_property(_hinge, "rotation:z", deg_to_rad(-95.0), 0.9)
+
+func _check_win() -> void:
+	if won or busy:
+		return
+	for key in chars:
+		var c = chars[key]
+		if c.position.x < EXIT_MIN.x or c.position.x > EXIT_MAX.x or c.position.z < EXIT_MIN.y or c.position.z > EXIT_MAX.y or c.position.y > 1.5:
+			return
+	won = true
+	for key in chars:
+		var c = chars[key]
+		c.active = false
+		c.velocity = Vector3.ZERO
+	_win_layer.visible = true
+
+# ---------- 互动 ----------
+func try_interact() -> void:
+	if won or busy:
+		return
+	var c = chars[active_kind]
+	match active_kind:
+		1:
+			_try_slip(c)
+		2:
+			_try_wood(c)
+
+func _try_slip(c) -> void:
+	if not _in_box(c.position):
+		return
+	if Vector2(c.position.x, c.position.z).distance_to(SLIT_ANCHOR) > 1.45:
+		return
+	busy = true
+	c.frozen = true
+	_tween = create_tween()
+	_tween.tween_property(c, "scale", Vector3(1.4, 0.25, 1.0), 0.18)
+	_tween.tween_property(c, "position", SLIP_TARGET, 0.35).set_trans(Tween.TRANS_SINE)
+	_tween.tween_property(c, "scale", Vector3.ONE, 0.2)
+	_tween.finished.connect(_on_action_done.bind(c))
+
+func _try_wood(c) -> void:
+	if not _in_box(c.position):
+		return
+	if not vine_grown:
+		if Vector2(c.position.x, c.position.z).distance_to(Vector2(SOIL_POS.x, SOIL_POS.z)) <= 1.35:
+			_grow_vine()
+		return
+	if Vector2(c.position.x, c.position.z).distance_to(Vector2(VINE_POS.x, VINE_POS.z)) <= 1.35:
+		_climb_wood(c)
+
+func _grow_vine() -> void:
+	vine_grown = true
+	_vine_root.visible = true
+	_vine_root.scale = Vector3(1, 0.01, 1)
+	_tween = create_tween()
+	_tween.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+	_tween.tween_property(_vine_root, "scale", Vector3.ONE, 0.7)
+
+func _climb_wood(c) -> void:
+	busy = true
+	c.frozen = true
+	_tween = create_tween()
+	_tween.tween_property(c, "position", WOOD_CLIMB_TOP, 0.9).set_trans(Tween.TRANS_SINE)
+	_tween.tween_property(c, "position", WOOD_OUT_POS, 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	_tween.finished.connect(_on_action_done.bind(c))
+
+func _on_action_done(c) -> void:
+	c.frozen = false
+	busy = false
+
+# ---------- 重置 ----------
+func reset_room() -> void:
+	if _tween != null and _tween.is_valid():
+		_tween.kill()
+	busy = false
+	won = false
+	_win_layer.visible = false
+	vine_grown = false
+	_vine_root.visible = false
+	_vine_root.scale = Vector3.ONE
+	plate_pressed = false
+	gate_open = false
+	if _hinge != null:
+		_hinge.rotation = Vector3.ZERO
+	for key in chars:
+		var c = chars[key]
+		c.frozen = false
+		c.velocity = Vector3.ZERO
+		c.scale = Vector3.ONE
+		c.position = CHAR_DEFS[key]["spawn"]
+	set_active(1, true)
+	_update_hud()
+
+# ---------- HUD 刷新 ----------
+func _update_hud() -> void:
+	if _hud_status == null:
+		return
+	var nm: String = String(CHAR_DEFS[active_kind]["name"])
+	_hud_status.text = "当前：%s      1 纸人 · 2 木人 · 3 金属人" % nm
+	var hint := ""
+	if not won and not busy:
+		var c = chars[active_kind]
+		var pxz := Vector2(c.position.x, c.position.z)
+		match active_kind:
+			1:
+				if _in_box(c.position):
+					if pxz.distance_to(SLIT_ANCHOR) <= 1.45:
+						hint = "E：溜缝（从箱盖的缝钻出去）"
+					else:
+						hint = "纸人：去右前角的缝下面"
+				else:
+					hint = "空中长按空格 = 滑翔"
+			2:
+				if _in_box(c.position):
+					if not vine_grown:
+						if pxz.distance_to(Vector2(SOIL_POS.x, SOIL_POS.z)) <= 1.35:
+							hint = "E：生长（在土里长出藤梯）"
+						else:
+							hint = "木人：箱底后角有撮土，去那儿"
+					else:
+						if pxz.distance_to(Vector2(VINE_POS.x, VINE_POS.z)) <= 1.35:
+							hint = "E：攀藤出箱"
+						else:
+							hint = "藤梯长好了，走到右侧藤下"
+			3:
+				if _in_box(c.position):
+					if not plate_pressed:
+						if pxz.distance_to(Vector2(PLATE_POS.x, PLATE_POS.z)) <= 1.6:
+							hint = "站上压力板（金属人够重）"
+						else:
+							hint = "金属人：太重爬不了藤——找箱里的压力板"
+					else:
+						hint = "右侧小门打开了 → 走出箱子"
+	_hud_hint.text = hint
