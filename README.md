@@ -1,11 +1,13 @@
-# 玩具人出逃记 Paper·Wood·Metal — M1 美术验证房
+# 玩具人出逃记 Paper·Wood·Metal — 玩具箱房 ± 音效版（Web demo）
+
+🎮 **在线试玩**：<https://ukifubye.github.io/paper-wood-metal/>（GitHub Pages，push 到 main 自动重新部署）
 
 3D 玩具屋微缩景（diorama）+ 单人三只切换解谜（Lost Vikings 范式）。
-当前进度：**M1 美术验证房** —— 玩具箱一房，三只主角已换成 Tripo 生成的 1K 贴图 GLB，带程序化「玩具感」动效。
+当前进度：玩具箱一房 —— 三只主角 Tripo GLB + 程序化动效 + 轨道相机（Magic_Machines 手感）+ 全套合成音效/BGM。
 
 - 设计稿：`docs/design-v0.2.md` · 开发日志：`docs/devlog.md`
 - 引擎：Godot 4.7.2（GDScript，GL Compatibility，可导出 Web）
-- 已验证：逻辑测试 35/35 ✅ · 输入链路（含相机相对）✅ · 相机（旋转/俯仰/平移/缩放/触屏双指）✅ · Web 导出（index.pck 5.7MB）+ 浏览器实跑 ✅
+- 已验证：逻辑测试 40/40 ✅ · 输入链路（含相机相对）✅ · 相机（旋转/俯仰/平移/缩放/触屏双指）✅ · 音效（11 SFX + BGM）✅ · Web 导出（index.pck 6.0MB）+ 浏览器实跑 ✅ · GitHub Pages 上线 ✅
 
 ## 运行
 
@@ -13,7 +15,7 @@
 # 桌面打开
 godot --path .
 
-# 无头逻辑测试（23 项）
+# 无头逻辑测试（40 项）
 godot --headless --path . --script res://tests/test_m0.gd
 
 # 输入链路冒烟（注入 D 键，纸人应右移并转身）
@@ -43,6 +45,7 @@ cd build/web && python3 -m http.server 8765   # 打开 http://localhost:8765/ind
 | 触屏 | 单指 = 拖动旋转；双指捏合 = 缩放；双指拖动 = 平移 |
 | Z / X | 俯仰 − / +（按住连续 40°/s） |
 | C | 视角复位（目标点 / 旋转 / 俯仰 / 距离全回默认） |
+| M | 静音 / 恢复（HUD 显示「静音」） |
 | R | 重置本房间（含视角复位） |
 
 ## 通关流程（玩具箱）
@@ -57,10 +60,12 @@ cd build/web && python3 -m http.server 8765   # 打开 http://localhost:8765/ind
 ```
 src/main.gd            场景搭建 / 状态机 / 互动 / HUD（纯代码建场景）
 src/toy_char.gd        CharacterBody3D 控制器（移动 / 跳跃 / 滑翔 / 程序化动效 / 相机相对输入）
-src/camera_rig.gd      轨道相机（yaw + 固定俯仰 38° + 距离 16.5，阻尼；Tab/Q/拖动/C）
+src/camera_rig.gd      轨道相机（目标点 + yaw + 俯仰 + 距离，阻尼；Q/Tab/拖动/右键/C，同 MM 手感）
+src/audio.gd           音频总管（SFX 池 + 滑翔风声循环 + BGM 循环 + M 静音；角色音高 纸1.25/木1.0/金属0.72）
+assets/audio/          sfx_*.wav ×11 + bgm_toybox.wav（全部 scripts/gen_audio.py 合成，无外部素材）
 assets/models/         ch_paper.glb / ch_wood.glb / ch_metal.glb（Tripo，2K 贴图）
 assets/fonts/CJK.ttf   嵌入字体子集（Web 必需，否则中文变豆腐块）
-tests/test_m0.gd       无头逻辑测试（20 项）
+tests/test_m0.gd       无头逻辑测试（40 项）
 tests/capture.gd       截图探针（整房）
 tests/capture_chars.gd 三只主角近景截图
 tests/capture_anim.gd 程序化动效 20 帧序列（做 GIF）
@@ -69,6 +74,7 @@ tests/capture_cam_states.gd 相机状态截图（俯仰低/高、拉近、平移
 tests/test_input.gd 输入冒烟（注入按键 → 位移 + 朝向）
 tests/inspect_models.gd GLB 包围盒/材质探查
 scripts/subset_font.py 重新生成中文字体子集（Noto Sans SC，SIL OFL）
+scripts/gen_audio.py   合成全部音效 + BGM（numpy，固定种子可复现；改完再 --import）
 docs/design-v0.2.md    设计稿 v0.2
 docs/devlog.md         开发日志
 art/                   概念图与 Tripo 中间产物（含 backup_2k/；本地，.gitignore / .gdignore）

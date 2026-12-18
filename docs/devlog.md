@@ -113,3 +113,21 @@
   - 模板里的 `3d/physics_engine="Jolt Physics"` **没跟**——保持一致，避免滑翔/跳跃手感与既有测试漂移
 - 保留模板自带 `.editorconfig` / `.gitattributes`；`.gitignore` 加 `android/`
 - 验证：删 `.godot` 重新 `--import` → test_m0 **35/35**、test_input PASS、1280x720 截图正常、Web 导出 `index.pck` 5.71MB
+
+## 2026-12-19 · 阶段 6：音效 + Web 上线（GitHub Pages）
+
+**音效（全部程序合成，零素材版权问题）** —— `scripts/gen_audio.py`（numpy，固定种子可复现，合成工具同 Magic_Machines 的 gen_bgm.py）
+- 11 个 SFX（22.05kHz/16bit/mono）：`switch` 切人「哔—哔」· `jump` · `land` · `glide`（1s 无缝循环风，低通噪声）· `slip` 溜缝（噪声下扫+纸抖）· `grow` 生长（上行颤音+碎叶）· `climb` 攀藤三蹬 · `plate` 压板（咚+咔）· `gate` 小门（吱呀→0.72s 咚）· `win` 八音盒琶音 C-E-G-C-E · `reset`
+- BGM：`bgm_toybox.wav`「纸箱里的小早晨」C 大调 84BPM 8 小节 22.9s 循环（八音盒+垫音+轻沙锤，Loop 环绕叠加保证循环无断口）
+- `src/audio.gd`：8 路 SFX 池 + `play(name, pitch, vol_db)`；**按角色变音高**（纸 1.25 / 木 1.0 / 金属 0.72）；滑翔风声循环（glide_changed 信号开关）；BGM 循环（-15dB）；**M 静音**（HUD 显示「静音」）
+- `toy_char.gd` 加信号 `jumped / landed / glide_changed`，main 里连到 audio
+- 测试 35 → **40 项**（音频总管 / 11 SFX / BGM / 静音开关）；test_input PASS
+- pck 5.71 → 6.0MB
+
+**上线**
+- GitHub 仓库：<https://github.com/ukifubye/paper-wood-metal>（public；`git gc` 后 push 从 28MB→20MB）
+- `.github/workflows/deploy-web.yml`（照搬 Magic_Machines）：push main → setup-godot 4.7.2 + templates → `--export-release Web` → upload-pages-artifact → deploy-pages
+- Pages 启用：`gh api -X POST repos/.../pages -f build_type=workflow` → https://ukifubye.github.io/paper-wood-metal/
+- 线上复验：页面加载 → 点一下解锁 WebAudio → 按 2 → 「当前：木人」✓，三只可见，无乱码 ✓
+- itch.io：没有 butler/凭证，**无法自动上传**；已备好 `build/paper-wood-metal-web.zip`（16MB）待手动上传（或 `butler push build/paper-wood-metal-web.zip ukifubye/paper-wood-metal:html5`）
+- 坑：push 时 github.com HTTPS 偶发 `Empty reply from server` → `git gc` 打包后再 push 一次就通
