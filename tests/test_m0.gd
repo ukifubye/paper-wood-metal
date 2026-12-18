@@ -3,6 +3,7 @@ extends SceneTree
 ##   godot --headless --path . --script res://tests/test_m0.gd
 
 const MainScript = preload("res://src/main.gd")
+const CameraRig = preload("res://src/camera_rig.gd")
 
 var checks := 0
 var failures := 0
@@ -70,6 +71,27 @@ func _run() -> void:
 	main.cam_rig.reset_view()
 	await _wait_cam(main, 0.0)
 	_ok(absf(wrapf(main.cam_rig.yaw, -180.0, 180.0)) < 1.0, "C 复位回正面机位 (yaw=%.1f)" % main.cam_rig.yaw)
+
+	# 1.8 相机 rig：俯仰（拖动 / 限幅）/ 滚轮缩放 / 右键平移 / 复位
+	var rig = main.cam_rig
+	var p0: float = rig.pitch_desired
+	rig.rotate_drag(0.0, 100.0)     # 往下拖 100px → 更俯视 +18°
+	_ok(absf(rig.pitch_desired - (p0 + 100.0 * CameraRig.DRAG_PITCH_DEG_PER_PX)) < 0.01, "左键纵向拖动调俯仰 (pitch=%.1f)" % rig.pitch_desired)
+	rig.tilt_by(999.0)
+	_ok(is_equal_approx(rig.pitch_desired, CameraRig.PITCH_MAX), "俯仰上限 %.0f°" % CameraRig.PITCH_MAX)
+	rig.tilt_by(-999.0)
+	_ok(is_equal_approx(rig.pitch_desired, CameraRig.PITCH_MIN), "俯仰下限 %.0f°" % CameraRig.PITCH_MIN)
+	rig.reset_view()
+	rig.wheel(true)
+	_ok(rig.dist_desired < CameraRig.DIST, "滚轮上 → 拉近 (dist=%.1f)" % rig.dist_desired)
+	rig.zoom(0.0001)
+	_ok(is_equal_approx(rig.dist_desired, CameraRig.DIST_MIN), "缩放下限 %.1f" % CameraRig.DIST_MIN)
+	rig.reset_view()
+	var td0: Vector3 = rig.target_desired
+	rig.pan_drag(Vector2(80, 0))
+	_ok(not rig.target_desired.is_equal_approx(td0), "右键拖动 → 平移目标点 (%.2f, %.2f)" % [rig.target_desired.x, rig.target_desired.z])
+	rig.reset_view()
+	_ok(rig.target_desired.is_equal_approx(CameraRig.TARGET) and is_equal_approx(rig.dist_desired, CameraRig.DIST) and is_equal_approx(rig.pitch_desired, CameraRig.PITCH_DEG) and absf(rig.yaw_desired) < 0.01, "C 复位：目标点/旋转/俯仰/距离全回默认")
 
 	# 2. 切换
 	main.set_active(2)

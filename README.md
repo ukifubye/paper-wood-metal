@@ -5,7 +5,7 @@
 
 - 设计稿：`docs/design-v0.2.md` · 开发日志：`docs/devlog.md`
 - 引擎：Godot 4.7.2（GDScript，GL Compatibility，可导出 Web）
-- 已验证：逻辑测试 28/28 ✅ · 输入链路 ✅ · 可旋转视角（Tab/Q/C/拖动）✅ · Web 导出（index.pck 5.7MB）+ 浏览器实跑 ✅
+- 已验证：逻辑测试 35/35 ✅ · 输入链路（含相机相对）✅ · 相机（旋转/俯仰/平移/缩放/触屏双指）✅ · Web 导出（index.pck 5.7MB）+ 浏览器实跑 ✅
 
 ## 运行
 
@@ -36,9 +36,13 @@ cd build/web && python3 -m http.server 8765   # 打开 http://localhost:8765/ind
 | 空格 | 跳；纸人在空中**长按** = 滑翔 |
 | E | 情境互动（溜缝 / 生长 / 攀藤） |
 | 1 · 2 · 3 | 切换角色（未操控的两只原地定格） |
-| Tab / Q | 转视角 +90° / −90°（四个机位，WASD 始终是屏幕方向） |
-| 左键拖动 | 自由转视角，松手吸附到最近 90° |
-| C | 视角复位（回正面机位） |
+| 长按 Q / Tab | 视角连续旋转（逆时针 / 顺时针 120°/s；WASD 始终是屏幕方向） |
+| 左键拖动 | 横向 = 旋转视角，纵向 = 调俯仰（往下拖更俯视；22°~85°） |
+| 右键 / 中键拖动 | 平移镜头（限制在房间范围内） |
+| 滚轮 / 触控板双指捏合 / 双指滑动 | 拉近 / 拉远（距离 7~30） |
+| 触屏 | 单指 = 拖动旋转；双指捏合 = 缩放；双指拖动 = 平移 |
+| Z / X | 俯仰 − / +（按住连续 40°/s） |
+| C | 视角复位（目标点 / 旋转 / 俯仰 / 距离全回默认） |
 | R | 重置本房间（含视角复位） |
 
 ## 通关流程（玩具箱）
@@ -61,6 +65,7 @@ tests/capture.gd       截图探针（整房）
 tests/capture_chars.gd 三只主角近景截图
 tests/capture_anim.gd 程序化动效 20 帧序列（做 GIF）
 tests/capture_views.gd 四个机位截图（0/90/180/−90）
+tests/capture_cam_states.gd 相机状态截图（俯仰低/高、拉近、平移）
 tests/test_input.gd 输入冒烟（注入按键 → 位移 + 朝向）
 tests/inspect_models.gd GLB 包围盒/材质探查
 scripts/subset_font.py 重新生成中文字体子集（Noto Sans SC，SIL OFL）
@@ -78,7 +83,7 @@ screenshots/           本地截图（不进包）
 - **动效层级**：`Model`（包裹层，动效写这里）→ `Mesh`（GLB，静态 yaw -90° + scale）。不要直接改 Mesh 的 transform。
 - **art/ 必须 .gdignore**：否则概念图/截图会被打进 `.pck`（曾 68MB → 13.1MB）。
 - **四面墙都截面化**：可见矮唇 0.36 + 四角细立柱（微缩展示盒），碰撞仍是全高隐形墙——镜头转到 90°/180°/−90° 也能看清箱内。
-- **镜头**：`CamRig/Cam`（rig 在 src/camera_rig.gd）；转视角后 WASD 由 `toy_char.cam_yaw` 换算成相机相对方向。
+- **镜头**：`CamRig/Cam`（rig 在 src/camera_rig.gd，操作手感同 Magic_Machines 的 camera_rig）；转视角后 WASD 由 `toy_char.cam_yaw` 换算成相机相对方向。
 - **箱盖半透明（alpha 0.32）+ 箱内 OmniLight**：保证俯视可读性。
 - **screenshots/ 与 build/ 放了 .gdignore**：防止截图被当资源打进 `.pck`。
 - 改了任何显示中文的文案后，重跑 `python3 scripts/subset_font.py /tmp/mm_font/NotoSansSC-Regular.ttf` 再 `godot --headless --path . --import`。

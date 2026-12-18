@@ -325,7 +325,7 @@ func _build_hud() -> void:
 
 	_hud_help = _make_label(layer, 16, Color(0.42, 0.32, 0.2))
 	_hud_help.position = Vector2(24, 50)
-	_hud_help.text = "WASD 移动 · 空格 跳（纸人长按滑翔）· E 互动 · 1/2/3 切换 · Tab/Q 转视角 · C 复位 · R 重置"
+	_hud_help.text = "WASD 移动 · 空格 跳（纸人长按滑翔）· E 互动 · 1/2/3 切换 · R 重置\n视角：长按 Q/Tab 旋转 · 左键拖动 转/俯仰 · 右键拖动平移 · 滚轮缩放 · Z/X 俯仰 · C 复位"
 
 	_hud_hint = _make_label(layer, 30)
 	_hud_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

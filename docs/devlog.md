@@ -89,3 +89,19 @@
 - 截图：`tests/capture_views.gd` → screenshots/view_{0,90,180,−90}.png + views_sheet.png
 - Web 实跑：Tab×2 → 0→90→180、Q → 90、C → 0（截图相关性比对确认）；拖拽在 Web 高分屏下相对像素会偏快约一倍（与 Magic_Machines 一致，接受）
 - 坑：浏览器后台标签页 rAF 被节流会像"按键没反应"——每步前 `Page.bringToFront`
+
+## 2026-12-19 · 阶段 5b：相机补全 Magic_Machines 全套手感（俯仰 / 连续旋转 / 右键平移 / 滚轮·捏合缩放）
+
+用户反馈 4 点 → 全部照 Magic_Machines（MM）的 camera_rig 补齐：
+
+- **`src/camera_rig.gd` 重写**：目标点 / yaw / pitch / dist 全带指数阻尼（1−exp(−12Δt)）；去掉 90° 吸附（原「四个机位」设计改成 MM 那种自由手感）
+- **俯仰**：左键拖动纵向 = tilt（0.18°/px，往下拖更俯视）；Z/X 按住连续俯仰 40°/s；限幅 22°~85°
+- **连续旋转**：长按 Q（逆时针）/ Tab（顺时针）120°/s —— 在 `_process` 里 `Input.is_key_pressed` 轮询累加 `yaw_desired`（同 MM 写法），不再是单次 90° 跳格
+  - 注：本作 **E = 互动**（设计稿），所以持续旋转放在 Q + Tab；若要 Q/E 成对需把互动挪键
+- **右键 / 中键拖动平移**：`pan_drag()` 把像素位移按相机距离换算成地面位移（`units_per_px = 2·dist·tan(fov/2)/vp_h`，用相机 basis 的 right/fwd），限制在 PAN_X −4.6~4.8 / PAN_Z −2.4~2.6；阈值 6px（同 MM 的 DRAG_THRESHOLD）
+- **缩放**：滚轮 0.88/格（7~30）；`InputEventMagnifyGesture`（触控板捏合，factor>1 拉近）、`InputEventPanGesture`（触控板双指滑动）、触屏双指（ScreenTouch/ScreenDrag 跟踪两点：捏合缩放 + 中点位移平移，双指时忽略模拟鼠标）
+- **C 复位**：目标点 + 旋转 + 俯仰 + 距离全部回默认（同 MM 的 reset）
+- HUD 第二行提示：`视角：长按 Q/Tab 旋转 · 左键拖动 转/俯仰 · 右键拖动平移 · 滚轮缩放 · Z/X 俯仰 · C 复位`（字体子集 484→555 字）
+- 测试：test_m0 28 → **35 项**（+ 纵向拖动调俯仰 / 俯仰上下限 / 滚轮拉近 / 缩放下限 / 右键平移 / C 复位全部）；test_input 加「长按 Q 20 帧 → yaw_desired=−24.2°（非 90° 格）」PASS
+- 浏览器隔离复验（每步前 C 复位再测单项）：Tab 长按 → 中间角度（非 90 整）；滚轮 → 与 zoom_in 参考一致；右键拖 → 与 pan_exit 参考一致；左键纵向拖 → 与 pitch22 参考一致
+- 截图：`tests/capture_cam_states.gd` → screenshots/cam_{pitch22,pitch75,zoom_in,pan_exit}.png + cam_states_sheet.png

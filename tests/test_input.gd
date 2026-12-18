@@ -58,5 +58,18 @@ func _run() -> void:
 	print("W with cam yaw 90: dx=%.2f dz=%.2f (期望 dx<0, dz≈0)" % [x3 - x2, z3 - z2])
 	var ok2: bool = absf(cam_yaw_seen - PI * 0.5) < 0.02 and (x3 - x2 < -0.3) and absf(z3 - z2) < 0.15
 	print("CAM-REL ", "PASS" if ok2 else "FAIL")
-	print("RESULT  ", "PASS" if (ok1 and ok2) else "FAIL")
-	quit(0 if (ok1 and ok2) else 1)
+
+	# 3) 长按 Q 持续旋转（不是 90° 跳格）：按 20 帧 yaw_desired 应为负且不是 90 的倍数
+	main.cam_rig.yaw = 0.0
+	main.cam_rig.yaw_desired = 0.0
+	main.cam_rig.apply()
+	_key(KEY_Q, true)
+	for i in 20:
+		await process_frame
+	_key(KEY_Q, false)
+	var qyaw: float = main.cam_rig.yaw_desired
+	print("hold Q 20 frames: yaw_desired=%.1f (期望 负值、非 -90 整)" % qyaw)
+	var ok3: bool = qyaw < -3.0 and absf(absf(qyaw) - 90.0) > 2.0
+	print("Q-CONT  ", "PASS" if ok3 else "FAIL")
+	print("RESULT  ", "PASS" if (ok1 and ok2 and ok3) else "FAIL")
+	quit(0 if (ok1 and ok2 and ok3) else 1)
