@@ -36,6 +36,10 @@ func _run() -> void:
 	_ok(main.chars.size() == 3, "三只角色已生成")
 	_ok(main.chars[1].active and not main.chars[2].active and not main.chars[3].active, "只有纸人 active")
 
+	# 1.5 M1：三只都挂上了 Tripo GLB 模型（不是胶囊灰盒）
+	for k in [1, 2, 3]:
+		_ok(main.chars[k].get_node_or_null("Model") != null, "角色 %d 已挂载 GLB 模型" % k)
+
 	# 2. 切换
 	main.set_active(2)
 	_ok(main.active_kind == 2 and main.chars[2].active and not main.chars[1].active, "切到木人")

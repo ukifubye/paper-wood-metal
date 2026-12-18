@@ -35,6 +35,14 @@ const CHAR_DEFS := {
 		"color": Color(0.35, 0.55, 0.85), "spawn": Vector3(-2.2, 0.3, 0.8)},
 }
 
+# Tripo 导出的三只主角 GLB（高 1.0、原点在脚底）；缺失时自动落回胶囊灰盒
+const CHAR_MODELS := {
+	1: "res://assets/models/ch_paper.glb",
+	2: "res://assets/models/ch_wood.glb",
+	3: "res://assets/models/ch_metal.glb",
+}
+const CHAR_MODEL_YAW := {1: -90.0, 2: -90.0, 3: -90.0}
+
 # ---------- 状态 ----------
 var chars: Dictionary = {}
 var active_kind: int = 1
@@ -234,15 +242,31 @@ func _build_chars() -> void:
 		col.shape = cap
 		col.position = Vector3(0, height * 0.5, 0)
 		c.add_child(col)
-		# 胶囊网格
-		var mi := MeshInstance3D.new()
-		var mesh := CapsuleMesh.new()
-		mesh.radius = radius
-		mesh.height = height
-		mi.mesh = mesh
-		mi.position = Vector3(0, height * 0.5, 0)
-		mi.material_override = _mat(d["color"], 0.7 if k != 3 else 0.3, 0.0 if k != 3 else 0.75)
-		c.add_child(mi)
+		# 外观：优先用 Tripo GLB（高 1.0 → 缩放到胶囊高度）；没有就落回胶囊灰盒
+		var used_model := false
+		var model_path: String = CHAR_MODELS.get(k, "")
+		if model_path != "" and ResourceLoader.exists(model_path):
+			var ps = load(model_path)
+			if ps != null and ps is PackedScene:
+				var node = (ps as PackedScene).instantiate()
+				if node is Node3D:
+					var mdl := node as Node3D
+					mdl.name = "Model"
+					mdl.scale = Vector3.ONE * height
+					mdl.rotation_degrees.y = float(CHAR_MODEL_YAW.get(k, 0.0))
+					c.add_child(mdl)
+					used_model = true
+				else:
+					node.free()
+		if not used_model:
+			var mi := MeshInstance3D.new()
+			var mesh := CapsuleMesh.new()
+			mesh.radius = radius
+			mesh.height = height
+			mi.mesh = mesh
+			mi.position = Vector3(0, height * 0.5, 0)
+			mi.material_override = _mat(d["color"], 0.7 if k != 3 else 0.3, 0.0 if k != 3 else 0.75)
+			c.add_child(mi)
 		# 脚下光圈（当前角色可见）
 		var ring := MeshInstance3D.new()
 		var rm := CylinderMesh.new()
@@ -311,7 +335,7 @@ func _build_hud() -> void:
 	wl.size = Vector2(1280, 100)
 	wl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var wl2 := _make_label(_win_layer, 26, Color(1.0, 0.93, 0.72))
-	wl2.text = "M0 灰盒切片通关 · 按 R 重开"
+	wl2.text = "玩具箱通关 · 按 R 重开"
 	wl2.position = Vector2(0, 380)
 	wl2.size = Vector2(1280, 50)
 	wl2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

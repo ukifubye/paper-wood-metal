@@ -3,5 +3,6 @@ build/*
 !build/.gdignore
 screenshots/*
 !screenshots/.gdignore
+art/
 .DS_Store
 *.tmp
