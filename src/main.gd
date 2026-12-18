@@ -242,31 +242,34 @@ func _build_chars() -> void:
 		col.shape = cap
 		col.position = Vector3(0, height * 0.5, 0)
 		c.add_child(col)
-		# 外观：优先用 Tripo GLB（高 1.0 → 缩放到胶囊高度）；没有就落回胶囊灰盒
-		var used_model := false
+		# 外观：Model（程序化动效的包裹层）→ Mesh（Tripo GLB 高 1.0 → 缩放到胶囊高；缺失回落胶囊）
+		var model := Node3D.new()
+		model.name = "Model"
+		c.add_child(model)
+		var mesh_node: Node3D = null
 		var model_path: String = CHAR_MODELS.get(k, "")
 		if model_path != "" and ResourceLoader.exists(model_path):
 			var ps = load(model_path)
 			if ps != null and ps is PackedScene:
 				var node = (ps as PackedScene).instantiate()
 				if node is Node3D:
-					var mdl := node as Node3D
-					mdl.name = "Model"
-					mdl.scale = Vector3.ONE * height
-					mdl.rotation_degrees.y = float(CHAR_MODEL_YAW.get(k, 0.0))
-					c.add_child(mdl)
-					used_model = true
-				else:
-					node.free()
-		if not used_model:
+					mesh_node = node as Node3D
+					mesh_node.name = "Mesh"
+					mesh_node.scale = Vector3.ONE * height
+					mesh_node.rotation_degrees.y = float(CHAR_MODEL_YAW.get(k, 0.0))
+		if mesh_node == null:
 			var mi := MeshInstance3D.new()
+			mi.name = "Mesh"
 			var mesh := CapsuleMesh.new()
 			mesh.radius = radius
 			mesh.height = height
 			mi.mesh = mesh
 			mi.position = Vector3(0, height * 0.5, 0)
 			mi.material_override = _mat(d["color"], 0.7 if k != 3 else 0.3, 0.0 if k != 3 else 0.75)
-			c.add_child(mi)
+			mesh_node = mi
+		model.add_child(mesh_node)
+		c.model = model
+		c.mesh_node = mesh_node
 		# 脚下光圈（当前角色可见）
 		var ring := MeshInstance3D.new()
 		var rm := CylinderMesh.new()
@@ -487,6 +490,7 @@ func reset_room() -> void:
 		c.velocity = Vector3.ZERO
 		c.scale = Vector3.ONE
 		c.position = CHAR_DEFS[key]["spawn"]
+		c.reset_anim()
 	set_active(1, true)
 	_update_hud()
 

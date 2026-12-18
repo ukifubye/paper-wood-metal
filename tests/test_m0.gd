@@ -40,6 +40,17 @@ func _run() -> void:
 	for k in [1, 2, 3]:
 		_ok(main.chars[k].get_node_or_null("Model") != null, "角色 %d 已挂载 GLB 模型" % k)
 
+	# 1.6 M1：程序化动效（朝向跟随 / 走路摆动 / 复位）
+	var p_anim = main.chars[1]
+	p_anim._update_facing(Vector3(1, 0, 0), 1.0)
+	_ok(absf(p_anim.model.rotation.y - PI * 0.5) < 0.05, "模型朝向跟随移动方向 (yaw=%.2f)" % p_anim.model.rotation.y)
+	p_anim.reset_anim()
+	p_anim._animate(0.16, Vector3(0, 0, 1))
+	_ok(absf(p_anim.model.rotation.x) > 0.01 or absf(p_anim.model.rotation.z) > 0.01 or p_anim.model.position.y > 0.001,
+		"走路时模型有程序化动效 (pitch=%.2f roll=%.2f bob=%.3f)" % [p_anim.model.rotation.x, p_anim.model.rotation.z, p_anim.model.position.y])
+	p_anim.reset_anim()
+	_ok(p_anim.model.position == Vector3.ZERO and p_anim.facing == 0.0, "reset_anim 复位姿势")
+
 	# 2. 切换
 	main.set_active(2)
 	_ok(main.active_kind == 2 and main.chars[2].active and not main.chars[1].active, "切到木人")

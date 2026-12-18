@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b4nknosh84533"
-path="res://.godot/imported/ch_paper_纸人3d模型_basecolor.png-9ea6604a2ecc70b49c793daed25243f4.ctex"
+uid="uid://cyih1vmxiyo3g"
+path="res://.godot/imported/ch_wood_木人3d模型_basecolor.jpg-6c4cb6a1f74940164c3aec72ae722902.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "c1085c89baeb950abeb900b11baea040"
+"md5": "4616c8d05766ebadbb2a027f72081d90"
 }
 
 [deps]
 
-source_file="res://assets/models/ch_paper_纸人3d模型_basecolor.png"
-dest_files=["res://.godot/imported/ch_paper_纸人3d模型_basecolor.png-9ea6604a2ecc70b49c793daed25243f4.ctex"]
+source_file="res://assets/models/ch_wood_木人3d模型_basecolor.jpg"
+dest_files=["res://.godot/imported/ch_wood_木人3d模型_basecolor.jpg-6c4cb6a1f74940164c3aec72ae722902.ctex"]
 
 [params]
 

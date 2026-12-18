@@ -60,3 +60,19 @@
 - M2 美术管线：8 个核心机关 + 家具 Tripo 化；灯光 / 镜头定稿（目标：一房实机截图能当宣传图）
 - 或 M1 扩展：书桌房灰盒（电 / 风 / 抽屉缝）
 - 待定：三只的动效（Tripo 绑定+动画 vs 程序化 Tween）；贴图压 1K 进一步缩小 Web 包
+
+## 2026-12-19 · 阶段 4：M1 收尾 —— 贴图压到 1K + 三只程序化动效
+
+- **贴图 1K**：用 godot-web-game-dev 的 `glb_downscale_jpeg.py` 把三只 GLB 内嵌 2048² PNG → 1024² JPEG(q85)（4.8→0.8MB / 4.2→0.5MB / 5.7→0.8MB）
+  - 坑：GLB 里 `images[].mimeType` 仍是 image/png → Godot 解出 `.png` 实为 JPEG → import 报 "Not a PNG file" → 把 mimeType 改成 image/jpeg 重导才通过
+  - `rm -rf .godot && godot --headless --import` 清缓存重导；2K 原版备份在 `art/tripo/backup_2k/`
+  - 结果：`index.pck` **13.1MB → 5.6MB**（wasm 39.5MB 不变）；1K 贴图肉眼无差别
+- **程序化「玩具感」动效**（不花 Tripo 积分；按设计稿，Tripo 绑定+动画留作备用）
+  - 结构：Model（包裹层：bob / pitch / roll / facing）→ Mesh（GLB，静态 yaw -90° + scale=角色高）
+  - 朝向跟随移动方向（`lerp_angle(dir.x, dir.z)`）；走路：纸人轻快碎步+前倾 ／ 木人左右摇摆大步 ／ 金属人顿挫机械步
+  - 待机微晃（纸轻摆 · 木呼吸 · 金属微颤）；滑翔：纸人前倾 0.55rad + 轻飘摆；空中随升降仰俯
+  - 未操控 / 冻结 → 缓缓回静止站姿（原地定格）；R 重置 → `reset_anim()`
+  - 测试：`test_m0.gd` 20 → **23 项**（+朝向跟随 / 走路摆动 / reset_anim）；新增 `tests/test_input.gd`（注入 D 键 → 纸人 +1.91m、朝向 π/2 ✓）
+  - 预览：`tests/capture_anim.gd` → `screenshots/anim_walk.gif`（20 帧 3 列）+ `anim_walk_sheet.png`
+- **Web 实跑复验**：1K 模型渲染正常；CDP 按 3 → 金属人；按住 D → 金属人走到右墙、提示变「太重爬不了藤——找箱里的压力板」✓
+  - 坑：后台标签页 `visibilityState=hidden` 时 rAF 被节流，看起来像“按键没反应”——`Page.bringToFront` 后再测

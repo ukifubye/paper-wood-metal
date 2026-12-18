@@ -1,5 +1,5 @@
 extends CharacterBody3D
-## 玩具人控制器（M0 灰盒）：WASD 移动，空格跳（纸人长按滑翔）。
+## 玩具人控制器：WASD 移动，空格跳（纸人长按滑翔）+ 程序化「玩具感」动效（不花 Tripo 积分）。
 
 var kind: int = 1
 var char_name: String = ""
@@ -11,12 +11,18 @@ var frozen: bool = false
 var gravity: float = 20.0
 var gliding: bool = false
 
+var model: Node3D = null      # 外观包裹层：程序化动效（bob / pitch / roll / 朝向）作用在它身上
+var mesh_node: Node3D = null  # 真正的模型（GLB 或胶囊回退），静态朝向补偿在它身上
+var facing: float = 0.0       # 世界朝向：+Z 为 0，atan2(dir.x, dir.z)
+var anim_t: float = 0.0
+
 var _space_was_down: bool = false
 
 func _physics_process(delta: float) -> void:
 	if frozen or not active:
 		velocity = Vector3.ZERO
 		gliding = false
+		_rest_pose(delta)
 		return
 
 	# 重力
@@ -57,4 +63,78 @@ func _physics_process(delta: float) -> void:
 	else:
 		gliding = false
 
+	_update_facing(dir, delta)
+	_animate(delta, dir)
 	move_and_slide()
+
+# ---------- 程序化「玩具感」动效 ----------
+func _update_facing(dir: Vector3, delta: float) -> void:
+	if dir.length_squared() > 0.0001:
+		var want := atan2(dir.x, dir.z)
+		facing = lerp_angle(facing, want, clampf(delta * 12.0, 0.0, 1.0))
+	if model != null:
+		model.rotation.y = facing
+
+func _animate(delta: float, dir: Vector3) -> void:
+	if model == null:
+		return
+	anim_t += delta
+	var moving := dir.length_squared() > 0.0001
+	var bob := 0.0
+	var pitch := 0.0
+	var roll := 0.0
+	if gliding and kind == 1:
+		# 纸人滑翔：前倾 + 轻飘摆
+		pitch = 0.55
+		roll = sin(anim_t * 7.0) * 0.10
+		bob = 0.02 * sin(anim_t * 9.0)
+	elif not is_on_floor():
+		# 空中：随升降微微仰/俯
+		pitch = clampf(-velocity.y * 0.02, -0.12, 0.14)
+	elif moving:
+		match kind:
+			1:  # 纸人：轻快碎步 + 前倾
+				pitch = 0.12
+				roll = sin(anim_t * 11.0) * 0.07
+				bob = absf(sin(anim_t * 11.0)) * 0.045
+			2:  # 木人：左右摇摆的大步
+				pitch = 0.06
+				roll = sin(anim_t * 8.0) * 0.14
+				bob = absf(sin(anim_t * 8.0)) * 0.06
+			_:  # 金属人：顿挫的机械步
+				pitch = 0.05
+				var ph: float = anim_t * 5.0
+				bob = absf(sin(ph)) * 0.03
+				roll = sin(ph) * 0.035
+	else:
+		match kind:
+			1:
+				roll = sin(anim_t * 1.8) * 0.035
+				bob = 0.012 * sin(anim_t * 2.4)
+			2:
+				roll = sin(anim_t * 1.3) * 0.02
+				bob = 0.018 * sin(anim_t * 2.2)
+			_:
+				bob = 0.006 * sin(anim_t * 1.5)
+	_apply_pose(bob, pitch, roll)
+
+func _apply_pose(bob: float, pitch: float, roll: float) -> void:
+	model.position.y = bob
+	model.rotation.x = pitch
+	model.rotation.z = roll
+
+func _rest_pose(delta: float) -> void:
+	# 未操控 / 被冻结：缓缓回到静止站姿（原地定格）
+	if model == null:
+		return
+	var k: float = clampf(delta * 8.0, 0.0, 1.0)
+	model.position.y = lerpf(model.position.y, 0.0, k)
+	model.rotation.x = lerpf(model.rotation.x, 0.0, k)
+	model.rotation.z = lerpf(model.rotation.z, 0.0, k)
+
+func reset_anim() -> void:
+	facing = 0.0
+	anim_t = 0.0
+	if model != null:
+		model.position = Vector3.ZERO
+		model.rotation = Vector3.ZERO

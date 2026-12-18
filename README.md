@@ -1,11 +1,11 @@
 # 玩具人出逃记 Paper·Wood·Metal — M1 美术验证房
 
 3D 玩具屋微缩景（diorama）+ 单人三只切换解谜（Lost Vikings 范式）。
-当前进度：**M1 美术验证房** —— 玩具箱一房，三只主角已换成 Tripo 生成的带贴图 GLB。
+当前进度：**M1 美术验证房** —— 玩具箱一房，三只主角已换成 Tripo 生成的 1K 贴图 GLB，带程序化「玩具感」动效。
 
 - 设计稿：`docs/design-v0.2.md` · 开发日志：`docs/devlog.md`
 - 引擎：Godot 4.7.2（GDScript，GL Compatibility，可导出 Web）
-- 已验证：逻辑测试 20/20 ✅ · 桌面截图 ✅ · Web 导出 + 浏览器实跑（模型 + 中文正常）✅
+- 已验证：逻辑测试 23/23 ✅ · 输入链路 ✅ · 桌面截图 ✅ · Web 导出（index.pck 5.6MB）+ 浏览器实跑 ✅
 
 ## 运行
 
@@ -13,8 +13,11 @@
 # 桌面打开
 godot --path .
 
-# 无头逻辑测试（20 项）
+# 无头逻辑测试（23 项）
 godot --headless --path . --script res://tests/test_m0.gd
+
+# 输入链路冒烟（注入 D 键，纸人应右移并转身）
+godot --headless --path . --script res://tests/test_input.gd
 
 # 截图（非无头）
 godot --path . --resolution 1280x720 --script res://tests/capture.gd -- "$PWD/screenshots/m1_initial.png" [slip|win]
@@ -52,11 +55,13 @@ assets/fonts/CJK.ttf   嵌入字体子集（Web 必需，否则中文变豆腐�
 tests/test_m0.gd       无头逻辑测试（20 项）
 tests/capture.gd       截图探针（整房）
 tests/capture_chars.gd 三只主角近景截图
+tests/capture_anim.gd 程序化动效 20 帧序列（做 GIF）
+tests/test_input.gd 输入冒烟（注入按键 → 位移 + 朝向）
 tests/inspect_models.gd GLB 包围盒/材质探查
 scripts/subset_font.py 重新生成中文字体子集（Noto Sans SC，SIL OFL）
 docs/design-v0.2.md    设计稿 v0.2
 docs/devlog.md         开发日志
-art/                   概念图与 Tripo 中间产物（本地，.gitignore / .gdignore）
+art/                   概念图与 Tripo 中间产物（含 backup_2k/；本地，.gitignore / .gdignore）
 screenshots/           本地截图（不进包）
 ```
 
@@ -64,6 +69,8 @@ screenshots/           本地截图（不进包）
 
 - **GLB 朝向**：Tripo 出的三只默认朝 ±X，进游戏统一 `rotation.y = -90°` 才面对镜头（+Z）。
 - **GLB 缩放**：模型 height=1.0、原点在脚底 → `scale = 角色高`；胶囊碰撞不变。
+- **贴图 1K**：GLB 内嵌图已降到 1024² JPEG；改完要 `rm -rf .godot && --import` 重导（2K 原版在 `art/tripo/backup_2k/`）。降采样后须把 `images[].mimeType` 改成 `image/jpeg`，否则 Godot 解出 .png 却装 JPEG 报 Not a PNG file。
+- **动效层级**：`Model`（包裹层，动效写这里）→ `Mesh`（GLB，静态 yaw -90° + scale）。不要直接改 Mesh 的 transform。
 - **art/ 必须 .gdignore**：否则概念图/截图会被打进 `.pck`（曾 68MB → 13.1MB）。
 - **前墙截面化**：可见的只是一条矮唇，碰撞仍是全高——否则 3/4 俯视镜头看不到箱内三只。
 - **箱盖半透明（alpha 0.32）+ 箱内 OmniLight**：保证俯视可读性。

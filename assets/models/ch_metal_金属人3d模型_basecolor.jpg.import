@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cr002lewd0j00"
-path="res://.godot/imported/ch_metal_金属人3d模型_basecolor.png-4577f5348de147c158e605075666a2bf.ctex"
+uid="uid://2rpvejucrr48"
+path="res://.godot/imported/ch_metal_金属人3d模型_basecolor.jpg-951c8bb1afe142ef2c2daa9ebffe31c3.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "1b63ec7c76e8b9daaf1ee184dc95746a"
+"md5": "57190aadc6278e40693a9511cbd74c01"
 }
 
 [deps]
 
-source_file="res://assets/models/ch_metal_金属人3d模型_basecolor.png"
-dest_files=["res://.godot/imported/ch_metal_金属人3d模型_basecolor.png-4577f5348de147c158e605075666a2bf.ctex"]
+source_file="res://assets/models/ch_metal_金属人3d模型_basecolor.jpg"
+dest_files=["res://.godot/imported/ch_metal_金属人3d模型_basecolor.jpg-951c8bb1afe142ef2c2daa9ebffe31c3.ctex"]
 
 [params]
 
