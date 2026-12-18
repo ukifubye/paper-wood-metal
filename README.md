@@ -3,11 +3,11 @@
 🎮 **在线试玩**：<https://ukifubye.github.io/paper-wood-metal/>（GitHub Pages，push 到 main 自动重新部署）
 
 3D 玩具屋微缩景（diorama）+ 单人三只切换解谜（Lost Vikings 范式）。
-当前进度：玩具箱一房 —— 三只主角 Tripo GLB + 程序化动效 + 轨道相机（Magic_Machines 手感）+ 全套合成音效/BGM。
+当前进度：玩具箱一房 —— 三只主角 Tripo GLB + 程序化动效 + 轨道相机（Magic_Machines 手感）+ 全套合成音效/BGM + 美术氛围（木地板/晨光光柱+尘埃/蜡笔画/贴纸/TOYS 标签）。
 
 - 设计稿：`docs/design-v0.2.md` · 开发日志：`docs/devlog.md`
 - 引擎：Godot 4.7.2（GDScript，GL Compatibility，可导出 Web）
-- 已验证：逻辑测试 40/40 ✅ · 输入链路（含相机相对）✅ · 相机（旋转/俯仰/平移/缩放/触屏双指）✅ · 音效（11 SFX + BGM）✅ · Web 导出（index.pck 6.0MB）+ 浏览器实跑 ✅ · GitHub Pages 上线 ✅
+- 已验证：逻辑测试 42/42 ✅ · 输入链路（含相机相对）✅ · 相机 ✅ · 音效（11 SFX + BGM）✅ · 美术氛围 ✅ · Web 导出（index.pck 6.5MB）✅ · GitHub Pages 上线 ✅
 
 ## 运行
 
@@ -15,7 +15,7 @@
 # 桌面打开
 godot --path .
 
-# 无头逻辑测试（40 项）
+# 无头逻辑测试（42 项）
 godot --headless --path . --script res://tests/test_m0.gd
 
 # 输入链路冒烟（注入 D 键，纸人应右移并转身）
@@ -65,7 +65,7 @@ src/audio.gd           音频总管（SFX 池 + 滑翔风声循环 + BGM 循环 
 assets/audio/          sfx_*.wav ×11 + bgm_toybox.wav（全部 scripts/gen_audio.py 合成，无外部素材）
 assets/models/         ch_paper.glb / ch_wood.glb / ch_metal.glb（Tripo，2K 贴图）
 assets/fonts/CJK.ttf   嵌入字体子集（Web 必需，否则中文变豆腐块）
-tests/test_m0.gd       无头逻辑测试（40 项）
+tests/test_m0.gd       无头逻辑测试（42 项）
 tests/capture.gd       截图探针（整房）
 tests/capture_chars.gd 三只主角近景截图
 tests/capture_anim.gd 程序化动效 20 帧序列（做 GIF）
@@ -75,6 +75,8 @@ tests/test_input.gd 输入冒烟（注入按键 → 位移 + 朝向）
 tests/inspect_models.gd GLB 包围盒/材质探查
 scripts/subset_font.py 重新生成中文字体子集（Noto Sans SC，SIL OFL）
 scripts/gen_audio.py   合成全部音效 + BGM（numpy，固定种子可复现；改完再 --import）
+scripts/gen_textures.py 程序化贴图（瓦楞纸/木地板/蜡笔画/星星贴纸/柔光点/光柱/TOYS 标签/胶带，PIL+numpy）
+assets/tex/            上述 8 张贴图（全程序生成，无外部素材）
 docs/design-v0.2.md    设计稿 v0.2
 docs/devlog.md         开发日志
 art/                   概念图与 Tripo 中间产物（含 backup_2k/；本地，.gitignore / .gdignore）
@@ -91,6 +93,8 @@ screenshots/           本地截图（不进包）
 - **四面墙都截面化**：可见矮唇 0.36 + 四角细立柱（微缩展示盒），碰撞仍是全高隐形墙——镜头转到 90°/180°/−90° 也能看清箱内。
 - **镜头**：`CamRig/Cam`（rig 在 src/camera_rig.gd，操作手感同 Magic_Machines 的 camera_rig）；转视角后 WASD 由 `toy_char.cam_yaw` 换算成相机相对方向。
 - **箱盖半透明（alpha 0.32）+ 箱内 OmniLight**：保证俯视可读性。
+- **Compatibility 渲染器不要开 glow**：实测 glow 会把整屏提亮成一片白（46% 像素 >0.99）；氛围靠主光/补光/tonemap_exposure+adjustment 调。
+- **美术氛围节点**（main.gd `_build_atmosphere`）：`BeamA/BeamB/BeamPool`（加色光柱+地面光斑）、`Dust`（CPUParticles3D）、`CrayonSheet`、`Sticker*`、`ToysLabel`、`Tape*`、积木/纸团/皮球、地毯条纹——全是纯视觉（不碰撞）。
 - **screenshots/ 与 build/ 放了 .gdignore**：防止截图被当资源打进 `.pck`。
 - 改了任何显示中文的文案后，重跑 `python3 scripts/subset_font.py /tmp/mm_font/NotoSansSC-Regular.ttf` 再 `godot --headless --path . --import`。
 - 谜题元素全部是确定性状态机；不用刚体物理算谜题。

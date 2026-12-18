@@ -107,6 +107,10 @@ func _run() -> void:
 	main.audio.toggle_mute()
 	_ok(not main.audio.muted, "M → 恢复")
 
+	# 1.10 美术氛围：光柱 / 尘埃 / 蜡笔画 / TOYS 标签都在
+	_ok(main.get_node_or_null("BeamA") != null and main.get_node_or_null("BeamPool") != null, "光柱 + 地面光斑存在")
+	_ok(main.get_node_or_null("Dust") != null and main.get_node_or_null("CrayonSheet") != null and main.get_node_or_null("ToysLabel") != null, "尘埃 + 蜡笔画 + TOYS 标签存在")
+
 	# 2. 切换
 	main.set_active(2)
 	_ok(main.active_kind == 2 and main.chars[2].active and not main.chars[1].active, "切到木人")

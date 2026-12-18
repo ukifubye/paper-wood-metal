@@ -76,6 +76,7 @@ func _ready() -> void:
 	_build_toybox()
 	_build_vine()
 	_build_props()
+	_build_atmosphere()
 	_build_chars()
 	_build_hud()
 	set_active(1, true)
@@ -100,7 +101,7 @@ func _mat(color: Color, rough: float = 0.85, metal: float = 0.0) -> StandardMate
 	m.metallic = metal
 	return m
 
-func _add_box(parent: Node, pos: Vector3, size: Vector3, color: Color, collide: bool = true, node_name: String = "Box", show_mesh: bool = true, metallic: float = 0.0, alpha: float = 1.0) -> Node3D:
+func _add_box(parent: Node, pos: Vector3, size: Vector3, color: Color, collide: bool = true, node_name: String = "Box", show_mesh: bool = true, metallic: float = 0.0, alpha: float = 1.0, tex: String = "", uv_scale: Vector2 = Vector2.ONE, uv_off: Vector2 = Vector2.ZERO) -> Node3D:
 	var holder := Node3D.new()
 	holder.name = node_name
 	holder.position = pos
@@ -117,6 +118,13 @@ func _add_box(parent: Node, pos: Vector3, size: Vector3, color: Color, collide: 
 	mesh.size = size
 	mi.mesh = mesh
 	var m := _mat(color, 0.85, metallic)
+	if tex != "":
+		var tp: String = "res://assets/tex/%s.png" % tex
+		if ResourceLoader.exists(tp):
+			m.albedo_texture = load(tp)
+			m.uv1_scale = Vector3(uv_scale.x, uv_scale.y, 1.0)
+			m.uv1_offset = Vector3(uv_off.x, uv_off.y, 0.0)
+			m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	if alpha < 1.0:
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m.albedo_color = Color(color.r, color.g, color.b, alpha)
@@ -134,19 +142,38 @@ func _build_env_and_camera() -> void:
 	var we := WorldEnvironment.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.96, 0.91, 0.83)
+	env.background_color = Color(0.86, 0.795, 0.72)          # 暖米色底：压暗一点，亮处才有「亮」的对比
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(1.0, 0.96, 0.9)
-	env.ambient_light_energy = 0.55
+	env.ambient_light_color = Color(1.0, 0.93, 0.84)
+	env.ambient_light_energy = 0.36
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 0.88                                # 整体压暗一点，留出高光
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.12
+	env.adjustment_saturation = 1.12
+	# 注意：Compatibility 渲染器里 glow 会把整屏提亮成一片白（实测 46% 像素 >0.99），不要开。
 	we.environment = env
 	add_child(we)
 
+	# 主光：晨光（暖、低角度 → 长影子、有「早上」的味道）
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
-	sun.rotation_degrees = Vector3(-52, -38, 0)
-	sun.light_energy = 1.25
+	sun.rotation_degrees = Vector3(-42, -56, 0)
+	sun.light_color = Color(1.0, 0.945, 0.865)
+	sun.light_energy = 1.08
 	sun.shadow_enabled = true
+	sun.shadow_blur = 1.5
+	sun.directional_shadow_max_distance = 45.0
 	add_child(sun)
+
+	# 天光补光（冷、无影）：跟暖主光做冷暖对比，暗部不死黑
+	var sky_fill := DirectionalLight3D.new()
+	sky_fill.name = "SkyFill"
+	sky_fill.rotation_degrees = Vector3(-26, 128, 0)
+	sky_fill.light_color = Color(0.74, 0.84, 1.0)
+	sky_fill.light_energy = 0.36
+	sky_fill.shadow_enabled = false
+	add_child(sky_fill)
 
 	# 轨道相机 rig（Tab/Q 或左键拖动转视角，C 复位；见 src/camera_rig.gd）
 	cam_rig = CameraRig.new()
@@ -155,8 +182,18 @@ func _build_env_and_camera() -> void:
 
 # ---------- 房间 ----------
 func _build_room() -> void:
-	# 地板
-	_add_box(self, Vector3(0, -0.25, 0), Vector3(18, 0.5, 12), Color(0.78, 0.62, 0.45), true, "Floor")
+	# 地板：碰撞用一整块隐形板；可见的是 8 条木地板条（贴 tex_wood_floor，每条板取贴图 1/4 高 = 一块板）
+	_add_box(self, Vector3(0, -0.25, 0), Vector3(18, 0.5, 12), Color(0.78, 0.62, 0.45), true, "Floor", false)
+	for i in range(8):
+		var z: float = -6.0 + 0.75 + i * 1.5
+		_add_box(self, Vector3(0, -0.155, z), Vector3(18, 0.31, 1.5), Color(1, 1, 1), false, "FloorPlank%d" % i,
+			true, 0.0, 1.0, "tex_wood_floor", Vector2(3.0, 0.25), Vector2(0.13 * i, 0.25 * (i % 4)))
+	# 墙裙（踢脚线）：贴着边界内侧一圈，把地板「框」成一块微缩景底座（不参与碰撞，藏在边界碰撞体内）
+	var skirt := Color(0.93, 0.88, 0.80)
+	_add_box(self, Vector3(-9.06, 0.18, 0), Vector3(0.12, 0.36, 12.0), skirt, false, "SkirtL")
+	_add_box(self, Vector3(9.06, 0.18, 0), Vector3(0.12, 0.36, 12.0), skirt, false, "SkirtR")
+	_add_box(self, Vector3(0, 0.18, -6.06), Vector3(18.0, 0.36, 0.12), skirt, false, "SkirtB")
+	_add_box(self, Vector3(0, 0.18, 6.06), Vector3(18.0, 0.36, 0.12), skirt, false, "SkirtF")
 	# 隐形边界墙
 	_add_box(self, Vector3(-9.25, 2.0, 0), Vector3(0.5, 4.0, 12.5), Color(0.5, 0.5, 0.5), true, "BoundL", false)
 	_add_box(self, Vector3(9.25, 2.0, 0), Vector3(0.5, 4.0, 12.5), Color(0.5, 0.5, 0.5), true, "BoundR", false)
@@ -168,21 +205,21 @@ func _build_toybox() -> void:
 	var card := Color(0.80, 0.60, 0.35)
 	var lid_col := Color(0.87, 0.69, 0.42)
 	# 箱底（顶面 y=0.3）
-	_add_box(self, Vector3(-3.0, 0.15, -0.5), Vector3(4.0, 0.3, 4.0), Color(0.70, 0.50, 0.28), true, "BoxFloor")
+	_add_box(self, Vector3(-3.0, 0.15, -0.5), Vector3(4.0, 0.3, 4.0), Color(1, 1, 1), true, "BoxFloor", true, 0.0, 1.0, "tex_cardboard", Vector2(1.6, 0.9))
 	# 四面墙 = 微缩景剖面（diorama cutaway）：可见的是矮唇（0.36 高）+ 四角细立柱撑住箱盖，
 	# 碰撞仍是 2.2 高的隐形墙 → 镜头转 90°/180°/-90° 后也能看清箱内（可旋转视角的前提）
 	var lip_h := 0.36
 	_add_box(self, Vector3(-3.0, 1.4, -2.625), Vector3(4.5, WALL_H, 0.25), card, true, "WallBackCollider", false)
-	_add_box(self, Vector3(-3.0, 0.48, -2.625), Vector3(4.5, lip_h, 0.25), card, false, "WallBackLip")
+	_add_box(self, Vector3(-3.0, 0.48, -2.625), Vector3(4.5, lip_h, 0.25), card, false, "WallBackLip", true, 0.0, 1.0, "tex_cardboard", Vector2(2.0, 0.6))
 	_add_box(self, Vector3(-5.125, 1.4, -0.5), Vector3(0.25, WALL_H, 4.5), card, true, "WallLeftCollider", false)
-	_add_box(self, Vector3(-5.125, 0.48, -0.5), Vector3(0.25, lip_h, 4.5), card, false, "WallLeftLip")
+	_add_box(self, Vector3(-5.125, 0.48, -0.5), Vector3(0.25, lip_h, 4.5), card, false, "WallLeftLip", true, 0.0, 1.0, "tex_cardboard", Vector2(2.0, 0.6))
 	# 右墙分两段，中间留给“右侧小门”（z -1.2 .. 0.2）
 	_add_box(self, Vector3(-0.875, 1.4, -1.9125), Vector3(0.25, WALL_H, 1.425), card, true, "WallRightBackCollider", false)
-	_add_box(self, Vector3(-0.875, 0.48, -1.9125), Vector3(0.25, lip_h, 1.425), card, false, "WallRightBackLip")
+	_add_box(self, Vector3(-0.875, 0.48, -1.9125), Vector3(0.25, lip_h, 1.425), card, false, "WallRightBackLip", true, 0.0, 1.0, "tex_cardboard", Vector2(2.0, 0.6))
 	_add_box(self, Vector3(-0.875, 1.4, 0.9125), Vector3(0.25, WALL_H, 1.425), card, true, "WallRightFrontCollider", false)
-	_add_box(self, Vector3(-0.875, 0.48, 0.9125), Vector3(0.25, lip_h, 1.425), card, false, "WallRightFrontLip")
+	_add_box(self, Vector3(-0.875, 0.48, 0.9125), Vector3(0.25, lip_h, 1.425), card, false, "WallRightFrontLip", true, 0.0, 1.0, "tex_cardboard", Vector2(2.0, 0.6))
 	_add_box(self, Vector3(-3.0, 1.4, 1.625), Vector3(4.5, WALL_H, 0.25), card, true, "WallFrontCollider", false)
-	_add_box(self, Vector3(-3.0, 0.48, 1.625), Vector3(4.5, lip_h, 0.25), card, false, "WallFrontLip")
+	_add_box(self, Vector3(-3.0, 0.48, 1.625), Vector3(4.5, lip_h, 0.25), card, false, "WallFrontLip", true, 0.0, 1.0, "tex_cardboard", Vector2(2.0, 0.6))
 	# 四角细立柱（撑住箱盖的“展示盒框架”，不参与碰撞）
 	for cn in [Vector2(-4.97, -2.47), Vector2(-1.03, -2.47), Vector2(-4.97, 1.47), Vector2(-1.03, 1.47)]:
 		_add_box(self, Vector3(cn.x, 1.46, cn.y), Vector3(0.1, 2.32, 0.1), card.darkened(0.12), false, "BoxPost")
@@ -195,7 +232,7 @@ func _build_toybox() -> void:
 	_hinge.name = "GateHinge"
 	_hinge.position = Vector3(-0.88, 0.2, -0.5)
 	add_child(_hinge)
-	_add_box(_hinge, Vector3(0, 1.1, 0), Vector3(0.22, 2.2, 1.4), Color(0.93, 0.80, 0.50), true, "GatePanel")
+	_add_box(_hinge, Vector3(0, 1.1, 0), Vector3(0.22, 2.2, 1.4), Color(1, 1, 1), true, "GatePanel", true, 0.0, 1.0, "tex_wood_floor", Vector2(0.5, 1.0))
 	_add_box(_hinge, Vector3(0.13, 1.1, 0.45), Vector3(0.08, 0.16, 0.16), Color(0.35, 0.25, 0.14), false, "GateKnob")
 
 	# 箱内补光：俯视镜头下让箱里三只看得清（不然阴影里全糊成一片棕）
@@ -230,6 +267,110 @@ func _build_props() -> void:
 	# 出口标记：一根小旗杆 + 旗面
 	_add_box(self, Vector3(5.0, 0.5, 0.35), Vector3(0.06, 1.0, 0.06), Color(0.45, 0.3, 0.2), false, "FlagPole")
 	_add_box(self, Vector3(5.22, 0.85, 0.35), Vector3(0.4, 0.26, 0.04), Color(0.95, 0.42, 0.3), false, "Flag")
+
+# ---------- 美术氛围：光柱 / 尘埃 / 男孩的痕迹 / 小摆件 ----------
+func _quad(parent: Node, pos: Vector3, size: Vector2, rot_deg: Vector3, tex: String, additive: bool = false, alpha: float = 1.0, node_name: String = "Quad") -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	var q := QuadMesh.new()
+	q.size = size
+	mi.mesh = q
+	mi.position = pos
+	mi.rotation_degrees = rot_deg
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = load("res://assets/tex/%s.png" % tex)
+	m.albedo_color = Color(1, 1, 1, alpha)
+	if additive:
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	else:
+		if alpha < 1.0:
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.roughness = 0.92
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if additive else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	parent.add_child(mi)
+	return mi
+
+func _build_atmosphere() -> void:
+	# 光柱：箱盖的缝漏进来的晨光（两片交叉的加色面片 → 任何机位看都有「体积」）
+	var beam_c := Vector3(-1.28, 1.95, -0.35)
+	_quad(self, beam_c, Vector2(1.7, 2.9), Vector3(-6, 0, -12), "tex_beam", true, 0.28, "BeamA")
+	_quad(self, beam_c, Vector2(1.7, 2.9), Vector3(-6, 90, -12), "tex_beam", true, 0.28, "BeamB")
+	# 地面光斑
+	_quad(self, Vector3(-1.25, 0.322, -0.35), Vector2(1.9, 1.9), Vector3(-90, 0, 0), "tex_soft_dot", true, 0.32, "BeamPool")
+
+	# 尘埃（CPUParticles3D，GL Compatibility 可用）
+	var dust := CPUParticles3D.new()
+	dust.name = "Dust"
+	dust.position = Vector3(-1.2, 1.7, -0.35)
+	dust.amount = 70
+	dust.lifetime = 9.0
+	dust.preprocess = 9.0
+	dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	dust.emission_box_extents = Vector3(0.45, 1.15, 1.3)
+	dust.gravity = Vector3(0.03, -0.02, 0.01)
+	dust.initial_velocity_min = 0.0
+	dust.initial_velocity_max = 0.05
+	dust.scale_amount_min = 0.4
+	dust.scale_amount_max = 1.2
+	dust.color = Color(1.0, 0.95, 0.82, 0.8)
+	var dq := QuadMesh.new()
+	dq.size = Vector2(0.06, 0.06)
+	var dm := StandardMaterial3D.new()
+	dm.albedo_texture = load("res://assets/tex/tex_soft_dot.png")
+	dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	dm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	dm.vertex_color_use_as_albedo = true
+	dm.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	dq.material = dm
+	dust.mesh = dq
+	dust.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(dust)
+
+	# 男孩的痕迹：地上的蜡笔画（三只小人 + 太阳 + 箭头指着箱子）
+	_quad(self, Vector3(1.05, 0.008, -1.55), Vector2(1.35, 1.0), Vector3(-90, 14, 0), "tex_crayon", false, 1.0, "CrayonSheet")
+	# 「TOYS」手写标签（箱前唇外侧）+ 打包胶带（箱盖边缘 / 前唇顶面）
+	_quad(self, Vector3(-3.75, 0.5, 1.756), Vector2(0.62, 0.36), Vector3(0, 0, -2.5), "tex_label", false, 1.0, "ToysLabel")
+	_quad(self, Vector3(-3.1, 0.668, 1.625), Vector2(1.6, 0.2), Vector3(-90, 0, 0), "tex_tape", false, 0.85, "TapeFront")
+	_quad(self, Vector3(-3.0, 0.668, -2.625), Vector2(1.2, 0.2), Vector3(-90, 0, 0), "tex_tape", false, 0.85, "TapeBack")
+	# 星星贴纸（箱壁外侧 + 门板外侧）
+	_quad(self, Vector3(-4.15, 0.52, -2.752), Vector2(0.34, 0.34), Vector3(0, 180, -8), "tex_sticker_star", false, 1.0, "StickerBack1")
+	_quad(self, Vector3(-3.05, 0.5, -2.752), Vector2(0.28, 0.28), Vector3(0, 180, 12), "tex_sticker_star", false, 1.0, "StickerBack2")
+	_quad(self, Vector3(-2.1, 0.5, 1.752), Vector2(0.3, 0.3), Vector3(0, 0, 6), "tex_sticker_star", false, 1.0, "StickerFront")
+
+	# 小摆件（纯视觉）：箱内积木 / 纸团，屋外小皮球
+	_add_box(self, Vector3(-4.25, 0.41, -0.62), Vector3(0.24, 0.24, 0.24), Color(0.82, 0.30, 0.26), false, "ToyBlockRed").rotation_degrees = Vector3(0, 18, 0)
+	_add_box(self, Vector3(-3.9, 0.4, -1.15), Vector3(0.24, 0.24, 0.24), Color(0.28, 0.48, 0.78), false, "ToyBlockBlue").rotation_degrees = Vector3(0, -24, 0)
+	var ball := MeshInstance3D.new()
+	ball.name = "Crumple"
+	var sm := SphereMesh.new()
+	sm.radius = 0.13
+	sm.height = 0.26
+	sm.radial_segments = 10
+	sm.rings = 6
+	ball.mesh = sm
+	ball.position = Vector3(-2.55, 0.43, -1.45)
+	ball.material_override = _mat(Color(0.96, 0.94, 0.88), 0.95)
+	add_child(ball)
+	var bball := MeshInstance3D.new()
+	bball.name = "Ball"
+	var bm := SphereMesh.new()
+	bm.radius = 0.17
+	bm.height = 0.34
+	bball.mesh = bm
+	bball.position = Vector3(1.9, 0.17, 2.4)
+	bball.material_override = _mat(Color(0.95, 0.55, 0.35), 0.55)
+	add_child(bball)
+
+	# 地毯条纹（让出口更像一块毯子）
+	_add_box(self, Vector3(5.0, 0.034, 1.05), Vector3(3.0, 0.012, 0.42), Color(0.98, 0.84, 0.66), false, "RugStripe1")
+	_add_box(self, Vector3(5.0, 0.034, 2.15), Vector3(3.0, 0.012, 0.42), Color(0.98, 0.84, 0.66), false, "RugStripe2")
 
 # ---------- 三只角色 ----------
 func _build_chars() -> void:

@@ -131,3 +131,30 @@
 - 线上复验：页面加载 → 点一下解锁 WebAudio → 按 2 → 「当前：木人」✓，三只可见，无乱码 ✓
 - itch.io：没有 butler/凭证，**无法自动上传**；已备好 `build/paper-wood-metal-web.zip`（16MB）待手动上传（或 `butler push build/paper-wood-metal-web.zip ukifubye/paper-wood-metal:html5`）
 - 坑：push 时 github.com HTTPS 偶发 `Empty reply from server` → `git gc` 打包后再 push 一次就通
+
+## 2026-12-19 · 阶段 7：玩具箱房的「美术氛围」第一版
+
+目标：让画面从「功能演示」变成「有早晨、有男孩痕迹的玩具角」。
+
+**光照 / 环境**
+- Environment：暖米底 `Color(0.86,0.795,0.72)`、ambient 0.36 暖色、**tonemap FILMIC + exposure 0.88**、adjustment contrast 1.12 / saturation 1.12
+- **坑（重要）：Compatibility 渲染器开 glow → 整屏过曝**（实测 46.8% 像素 >0.99，均值 0.969；关掉后回到 6.6%）。逐项开关对比（tests/probe_env.gd）确认是 glow + adjustment_brightness 的锅 → 不开 glow
+- 主光：暖晨光 `Color(1.0,0.945,0.865)` energy 1.08、`rotation(-42,-56,0)`（低角度 → 长影子）、shadow_blur 1.5；**新增冷色天光补光 `SkyFill`**（`(0.74,0.84,1.0)` × 0.36，无影）做冷暖对比、暗部不死黑
+- 保留箱内 `BoxLight` OmniLight
+
+**几何与材质**
+- 地板：1 块隐形碰撞板 + **8 条木地板条**（`tex_wood_floor`，每条 uv 取 1/4 高 = 一块板，uv 偏移各不同避免重复）；四边 **墙裙踢脚线** 把地板框成微缩景底座
+- 玩具箱：箱底 + 4 面矮唇上 **瓦楞纸贴图**（`tex_cardboard`，uv 2.0×0.6）；门板 → 木纹；箱盖仍 alpha 0.32 半透明
+- 新增 `_add_box(..., tex, uv_scale, uv_off)` 贴图参数；新增 `_quad()` 面片工具（加色/不透明两种材质）
+
+**`_build_atmosphere()` 氛围层（全纯视觉）**
+- **光柱**：缝里漏进来的晨光 = 两片交叉加色面片 `BeamA/BeamB`（`tex_beam`，alpha 0.28）+ 地面光斑 `BeamPool`（`tex_soft_dot` alpha 0.32）
+- **尘埃**：`CPUParticles3D` 70 颗（9s 生命、盒状发射 0.45×1.15×1.3、微重力漂移、加色 billboard 柔光点）
+- **男孩的痕迹**：地上蜡笔画 `CrayonSheet`（`tex_crayon`：三只小人 + 太阳 + 箭头指向箱子，蜡笔颗粒感 = 线稿 × 噪声侵蚀）；**`TOYS` 手写标签**（Marker Felt，贴箱前唇外侧）；**星星贴纸** ×3（箱外壁 ×2 + 前唇 ×1）；打包**胶带** ×2（前/后唇顶面）
+- **小摆件**：箱内积木 ×2（红/蓝，带转角）、纸团；箱外小皮球；地毯加 2 条浅色条纹
+- 面片类 cast_shadow 开（否则纸看着像浮着）
+
+**生成脚本** `scripts/gen_textures.py`（PIL + numpy，固定种子）：瓦楞纸 / 木地板 / 蜡笔画 / 星星贴纸 / 柔光点 / 光柱 / TOYS 标签 / 胶带 → `assets/tex/`（8 张，663KB）
+- 蜡笔画第一版太「矢量干净」→ 加了纸纹 + 蜡粒侵蚀（alpha × 噪声）后才像小孩画的
+
+**验证**：test_m0 40 → **42 项**（+光柱/光斑、+尘埃/蜡笔画/TOYS 标签 存在断言）；test_input PASS；pck 6.0 → 6.48MB；`tests/capture.gd` → screenshots/art_v4.png；before/after 对比图 screenshots/art_before_after.png
