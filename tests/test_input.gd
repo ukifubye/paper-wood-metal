@@ -71,5 +71,18 @@ func _run() -> void:
 	print("hold Q 20 frames: yaw_desired=%.1f (期望 负值、非 -90 整)" % qyaw)
 	var ok3: bool = qyaw < -3.0 and absf(absf(qyaw) - 90.0) > 2.0
 	print("Q-CONT  ", "PASS" if ok3 else "FAIL")
-	print("RESULT  ", "PASS" if (ok1 and ok2 and ok3) else "FAIL")
-	quit(0 if (ok1 and ok2 and ok3) else 1)
+
+	# 4) 长按 E 持续旋转（顺时针 = 与 Q 相反方向）
+	main.cam_rig.yaw = 0.0
+	main.cam_rig.yaw_desired = 0.0
+	main.cam_rig.apply()
+	_key(KEY_E, true)
+	for i in 20:
+		await process_frame
+	_key(KEY_E, false)
+	var eyaw: float = main.cam_rig.yaw_desired
+	print("hold E 20 frames: yaw_desired=%.1f (期望 正值，与 Q 反向)" % eyaw)
+	var ok4: bool = eyaw > 3.0
+	print("E-CONT  ", "PASS" if ok4 else "FAIL")
+	print("RESULT  ", "PASS" if (ok1 and ok2 and ok3 and ok4) else "FAIL")
+	quit(0 if (ok1 and ok2 and ok3 and ok4) else 1)

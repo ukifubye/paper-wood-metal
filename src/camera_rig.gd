@@ -2,11 +2,11 @@ extends Node
 ## 轨道相机（手感照搬 Magic_Machines 的 camera_rig：目标点 + yaw + 俯仰 + 距离，指数阻尼、帧率无关）
 ##
 ## 操作（与 Magic_Machines 同一套习惯）：
-##   - Q 按住 = 持续逆时针旋转；Tab 按住 = 持续顺时针旋转（120°/s，平滑连转，非 90° 跳格）
+##   - Q 按住 = 持续逆时针旋转；E 按住 = 持续顺时针旋转（120°/s，平滑连转；Tab 同为顺时针别名）
 ##   - 左键按住拖动：横向 = 旋转 yaw；纵向 = 调俯仰（往下拖更俯视，往上拖更平视，22°~85°）
 ##   - 右键 / 中键拖动：平移镜头（拖地图的手感，限制在房间范围内）
 ##   - 滚轮 / 触控板双指捏合 / 双指滑动 / 触屏双指捏合：拉近拉远；触屏双指拖动：平移
-##   - Z / X 按住：俯仰 −/+（40°/s）；C：视角复位（目标点 / 旋转 / 俯仰 / 距离全回默认）
+##   - Z / X 按住：俯仰 −/+（40°/s）；**C：切换镜头模式**（全局 ↔ 从后方跟随当前角色，再按回全局）；V：视角复位
 ## 移动方向由 main 把 yaw_rad() 传给角色做「相机相对输入」——转完视角 W 仍是屏幕上方。
 
 const FOV := 40.0
@@ -15,8 +15,14 @@ const PITCH_MIN := 22.0            # 最低（接近平视）
 const PITCH_MAX := 85.0            # 最高（接近正俯视）
 const DRAG_PITCH_DEG_PER_PX := 0.18
 const DIST := 16.5
-const DIST_MIN := 7.0
+const DIST_MIN := 3.0             # 可以拉到很近看角色细节（原来 7.0 太远）
 const DIST_MAX := 30.0
+# ---------- 跟随镜头（C 切换）----------
+const MODE_GLOBAL := 0
+const MODE_FOLLOW := 1
+const FOLLOW_PITCH := 26.0         # 跟随镜头默认俯仰（更平视、像第三人称）
+const FOLLOW_DIST := 5.0           # 跟随镜头默认距离
+const FOLLOW_HEIGHT := 0.75        # 看角色胸口/头部的高度
 const TARGET := Vector3(-0.1, 0.9, 0.5)
 const PAN_X_MIN := -4.6
 const PAN_X_MAX := 4.8
@@ -38,6 +44,9 @@ var pitch := PITCH_DEG
 var pitch_desired := PITCH_DEG
 var dist := DIST
 var dist_desired := DIST
+var mode: int = MODE_GLOBAL         # MODE_GLOBAL / MODE_FOLLOW（C 键切换）
+var follow: Node3D = null           # 跟随模式下跟的角色（main 每帧喂进来）
+var _saved := {}                    # 进跟随前存下的全局机位（回全局时还原）
 
 var _left_dragging := false
 var _left_drag_moved := 0.0
@@ -70,15 +79,18 @@ func apply() -> void:
 func _process(delta: float) -> void:
 	if camera == null:
 		return
-	# 长按 Q / Tab 持续旋转；Z / X 连续俯仰（同 Magic_Machines 的 _process 轮询写法）
+	# 长按 Q / E 持续旋转（Tab 作为顺时针别名）；Z / X 连续俯仰（同 Magic_Machines 的 _process 轮询写法）
 	if Input.is_key_pressed(KEY_Q):
 		yaw_desired = wrapf(yaw_desired - ROTATE_SPEED * delta, -180.0, 180.0)
-	if Input.is_key_pressed(KEY_TAB):
+	if Input.is_key_pressed(KEY_E) or Input.is_key_pressed(KEY_TAB):
 		yaw_desired = wrapf(yaw_desired + ROTATE_SPEED * delta, -180.0, 180.0)
 	if Input.is_key_pressed(KEY_Z):
 		tilt_by(-TILT_SPEED * delta)
 	if Input.is_key_pressed(KEY_X):
 		tilt_by(TILT_SPEED * delta)
+	# 跟随镜头：目标点每帧贴住当前角色（位置阻尼在下面统一做）
+	if mode == MODE_FOLLOW and follow != null and is_instance_valid(follow):
+		target_desired = follow.global_position + Vector3(0.0, FOLLOW_HEIGHT, 0.0)
 	var k: float = 1.0 - exp(-SMOOTH * delta)
 	var dirty := false
 	if not target.is_equal_approx(target_desired):
@@ -122,13 +134,15 @@ func wheel(up: bool) -> void:
 	zoom(ZOOM_STEP if up else 1.0 / ZOOM_STEP)
 
 ## 触控板双指上下滑动缩放：上滑（delta_y>0）拉近、下滑拉远（macOS 上 Godot 的 PanGesture 向上为正值）。
+## 系数 0.5（原来 0.05 太弱：一次双指滑动只缩 3%，玩家会以为没反应）。
 func zoom_by_pan(delta_y: float) -> void:
-	var f: float = pow(1.0 / ZOOM_STEP, -delta_y * 0.05)
+	var f: float = pow(1.0 / ZOOM_STEP, -delta_y * 0.5)
 	dist_desired = clampf(dist_desired * f, DIST_MIN, DIST_MAX)
 
 ## 右键拖动平移：像素位移换算成地面位移（随相机距离缩放），方向与「拖地图」一致。
+## 跟随模式下不平移（目标点跟着角色走，平移没有意义）。
 func pan_drag(rel: Vector2) -> void:
-	if camera == null:
+	if camera == null or mode == MODE_FOLLOW:
 		return
 	var vp_h: float = get_viewport().get_visible_rect().size.y
 	if vp_h <= 0.0:
@@ -161,12 +175,36 @@ func on_motion(rel: Vector2) -> bool:
 		pan_drag(rel)
 	return true
 
-## 视角复位：目标点 / 旋转 / 俯仰 / 距离全回默认。
+## 视角复位：回全局镜头，目标点 / 旋转 / 俯仰 / 距离全回默认。
 func reset_view() -> void:
+	mode = MODE_GLOBAL
+	follow = null
+	_saved = {}
 	target_desired = TARGET
 	yaw_desired = 0.0
 	pitch_desired = PITCH_DEG
 	dist_desired = DIST
+
+## C：切换镜头模式 —— 全局（默认，绕房间中心旋转）↔ 从后方跟随当前角色。
+## 进跟随时：记住全局机位，切到「近一点的第三人称」（俯仰 26°、距离 5.0，yaw 沿用当前值 → 就是「在角色身后」）。
+## 回全局时：把记住的机位还原。返回切换后的 mode。
+func toggle_mode() -> int:
+	if mode == MODE_GLOBAL:
+		mode = MODE_FOLLOW
+		_saved = {"target": target_desired, "yaw": yaw_desired, "pitch": pitch_desired, "dist": dist_desired}
+		pitch_desired = FOLLOW_PITCH
+		dist_desired = FOLLOW_DIST
+		if follow != null and is_instance_valid(follow):
+			target_desired = follow.global_position + Vector3(0.0, FOLLOW_HEIGHT, 0.0)
+	else:
+		mode = MODE_GLOBAL
+		if not _saved.is_empty():
+			target_desired = _saved.get("target", TARGET)
+			yaw_desired = _saved.get("yaw", 0.0)
+			pitch_desired = _saved.get("pitch", PITCH_DEG)
+			dist_desired = _saved.get("dist", DIST)
+			_saved = {}
+	return mode
 
 # ---------- 触屏 ----------
 func _touch_distance() -> float:
@@ -259,5 +297,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		on_motion(mm.relative)
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
-		if (event as InputEventKey).keycode == KEY_C:
-			reset_view()
+		match (event as InputEventKey).keycode:
+			KEY_C:
+				toggle_mode()
+			KEY_V:
+				reset_view()

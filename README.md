@@ -7,7 +7,7 @@
 
 - 设计稿：`docs/design-v0.2.md` · 开发日志：`docs/devlog.md`
 - 引擎：Godot 4.7.2（GDScript，GL Compatibility，可导出 Web）
-- 已验证：逻辑测试 42/42 ✅ · 输入链路（含相机相对）✅ · 相机 ✅ · 音效（11 SFX + BGM）✅ · 美术氛围 ✅ · Web 导出（index.pck 6.5MB）✅ · GitHub Pages 上线 ✅
+- 已验证：逻辑测试 53/53 ✅ · 输入链路（含相机相对）✅ · 相机（Q/E 旋转 / 拖动 / 平移 / 滚轮+双指缩放 / C 全局↔跟随 / V 复位）✅ · 音效（11 SFX + BGM）✅ · 美术氛围 ✅ · Web 导出 ✅ · GitHub Pages 上线 ✅
 
 ## 运行
 
@@ -15,7 +15,7 @@
 # 桌面打开
 godot --path .
 
-# 无头逻辑测试（42 项）
+# 无头逻辑测试（53 项）
 godot --headless --path . --script res://tests/test_m0.gd
 
 # 输入链路冒烟（注入 D 键，纸人应右移并转身）
@@ -36,15 +36,16 @@ cd build/web && python3 -m http.server 8765   # 打开 http://localhost:8765/ind
 |---|---|
 | WASD / 方向键 | 移动当前角色 |
 | 空格 | 跳；纸人在空中**长按** = 滑翔 |
-| E | 情境互动（溜缝 / 生长 / 攀藤） |
+| F | 情境互动（溜缝 / 生长 / 攀藤）——**E 键让给了相机旋转** |
 | 1 · 2 · 3 | 切换角色（未操控的两只原地定格） |
-| 长按 Q / Tab | 视角连续旋转（逆时针 / 顺时针 120°/s；WASD 始终是屏幕方向） |
+| 长按 Q / E | 视角连续旋转（逆时针 / 顺时针 120°/s；Tab 同为顺时针别名；WASD 始终是屏幕方向） |
 | 左键拖动 | 横向 = 旋转视角，纵向 = 调俯仰（往下拖更俯视；22°~85°） |
 | 右键 / 中键拖动 | 平移镜头（限制在房间范围内） |
-| 滚轮 / 触控板双指捏合 / 双指滑动 | 拉近 / 拉远（距离 7~30） |
-| 触屏 | 单指 = 拖动旋转；双指捏合 = 缩放；双指拖动 = 平移 |
+| 滚轮 / 触控板双指捏合 / 双指上下滑动 | 拉近 / 拉远（距离 **3~30**，可以拉很近看角色） |
+| 触屏 | 单指 = 拖动旋转；双指捏合/上下滑 = 缩放；双指拖动 = 平移（跟随模式下不可平移） |
 | Z / X | 俯仰 − / +（按住连续 40°/s） |
-| C | 视角复位（目标点 / 旋转 / 俯仰 / 距离全回默认） |
+| C | **切换镜头模式**：全局（绕房间中心）↔ 从后方跟随当前角色（再按回全局） |
+| V | 视角复位（回全局 + 目标点/旋转/俯仰/距离全默认） |
 | M | 静音 / 恢复（HUD 显示「静音」） |
 | R | 重置本房间（含视角复位） |
 
@@ -65,7 +66,7 @@ src/audio.gd           音频总管（SFX 池 + 滑翔风声循环 + BGM 循环 
 assets/audio/          sfx_*.wav ×11 + bgm_toybox.wav（全部 scripts/gen_audio.py 合成，无外部素材）
 assets/models/         ch_paper.glb / ch_wood.glb / ch_metal.glb（Tripo，2K 贴图）
 assets/fonts/CJK.ttf   嵌入字体子集（Web 必需，否则中文变豆腐块）
-tests/test_m0.gd       无头逻辑测试（42 项）
+tests/test_m0.gd       无头逻辑测试（53 项）
 tests/capture.gd       截图探针（整房）
 tests/capture_chars.gd 三只主角近景截图
 tests/capture_anim.gd 程序化动效 20 帧序列（做 GIF）
@@ -92,6 +93,8 @@ screenshots/           本地截图（不进包）
 - **art/ 必须 .gdignore**：否则概念图/截图会被打进 `.pck`（曾 68MB → 13.1MB）。
 - **四面墙都截面化**：可见矮唇 0.36 + 四角细立柱（微缩展示盒），碰撞仍是全高隐形墙——镜头转到 90°/180°/−90° 也能看清箱内。
 - **镜头**：`CamRig/Cam`（rig 在 src/camera_rig.gd，操作手感同 Magic_Machines 的 camera_rig）；转视角后 WASD 由 `toy_char.cam_yaw` 换算成相机相对方向。
+- **镜头模式**（C 切换）：`MODE_GLOBAL` 绕房间中心；`MODE_FOLLOW` 目标点每帧贴 `chars[active_kind]` + 0.75 高，俯仰 26°、距离 5.0（进跟随时记住全局机位，回全局还原）。main 每帧把 `cam_rig.follow = chars[active_kind]` 喂给它。
+- **双指手势**：`MagnifyGesture`（捏合）→ `zoom(1/factor)`；`PanGesture`（双指上下滑）→ `zoom_by_pan(delta.y)`，系数 **0.5**（0.05 太弱，实测几乎没反应）。
 - **箱盖半透明（alpha 0.32）+ 箱内 OmniLight**：保证俯视可读性。
 - **Compatibility 渲染器不要开 glow**：实测 glow 会把整屏提亮成一片白（46% 像素 >0.99）；氛围靠主光/补光/tonemap_exposure+adjustment 调。
 - **美术氛围节点**（main.gd `_build_atmosphere`）：`BeamA/BeamB/BeamPool`（加色光柱+地面光斑）、`Dust`（CPUParticles3D）、`CrayonSheet`、`Sticker*`、`ToysLabel`、`Tape*`、积木/纸团/皮球、地毯条纹——全是纯视觉（不碰撞）。

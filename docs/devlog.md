@@ -158,3 +158,26 @@
 - 蜡笔画第一版太「矢量干净」→ 加了纸纹 + 蜡粒侵蚀（alpha × 噪声）后才像小孩画的
 
 **验证**：test_m0 40 → **42 项**（+光柱/光斑、+尘埃/蜡笔画/TOYS 标签 存在断言）；test_input PASS；pck 6.0 → 6.48MB；`tests/capture.gd` → screenshots/art_v4.png；before/after 对比图 screenshots/art_before_after.png
+
+## 2026-12-20 · 阶段 8：键位调整（F 互动 / Q·E 旋转）+ C 切镜头模式（全局 ↔ 跟随）+ 更近的镜头
+
+用户三条反馈：
+
+1. **E 还给相机旋转，互动改 F**
+   - `camera_rig._process`：`Q` 逆时针、**`E` 顺时针**（120°/s 长按连转，Tab 保留为顺时针别名）
+   - `main._unhandled_input`：`KEY_E → try_interact` 改成 **`KEY_F`**；HUD 提示 / 三条操作提示（F：溜缝 / F：生长 / F：攀藤）全改；HUD 第二行加「F 互动」
+2. **镜头能拉更近 + 双指缩放更明显**
+   - `DIST_MIN` **7.0 → 3.0**（全局与跟随模式都能贴近看角色）
+   - `zoom_by_pan` 系数 **0.05 → 0.5**（原系数一次双指滑动只缩 3%，玩家会觉得没反应；现在约 30%）
+   - 双指捏合 `MagnifyGesture → zoom(1/factor)`、双指上下滑 `PanGesture → zoom_by_pan`、触屏双指捏合/上下滑 都在（测试里直接用 `_unhandled_input` 注入两种手势断言 dist 变小）
+3. **C = 切换镜头模式（原来 C 的「视角复位」挪到 V）**
+   - `camera_rig.toggle_mode()`：`MODE_GLOBAL`（全局，绕房间中心）↔ `MODE_FOLLOW`（从后方跟随当前角色）
+   - 跟随模式：目标点每帧贴 `chars[active_kind]` + `FOLLOW_HEIGHT 0.75`；切进时俯仰 → 26°、距离 → 5.0（yaw 沿用当前值 = 站在角色身后）；**切进时记住全局机位，回全局时还原**
+   - 跟随时 1/2/3 切角色 → 镜头平滑跟到新角色；右键平移在跟随模式下忽略
+   - `reset_view()`（V）同时回全局；`reset_room()`（R）也调它
+   - HUD 状态行加「· 跟随镜头」指示
+   - main 每帧 `cam_rig.follow = chars[active_kind]`
+
+**测试**：test_m0 42 → **53 项**（+E 键不再互动 / F 键触发溜缝 / DIST_MIN≤3.5 / 捏合手势拉近 / 双指滑动缩放 / C 进跟随 / 目标贴纸人 / 切木人跟过去 / 跟随距离 <8 / 再 C 回全局 / 回全局目标点回中心）；test_input 加「长按 E 20 帧 → yaw_desired=+28.0（与 Q 的 −27.2 反向）」
+
+**截图**：`tests/capture_follow.gd` → screenshots/cam2_{follow_paper,follow_metal,global_close}.png（+ cam2_sheet.png）

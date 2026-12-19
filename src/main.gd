@@ -175,7 +175,7 @@ func _build_env_and_camera() -> void:
 	sky_fill.shadow_enabled = false
 	add_child(sky_fill)
 
-	# 轨道相机 rig（Tab/Q 或左键拖动转视角，C 复位；见 src/camera_rig.gd）
+	# 轨道相机 rig（Q/E 旋转、拖动/右键拖动、滚轮/双指缩放、C 切全局/跟随镜头、V 复位；见 src/camera_rig.gd）
 	cam_rig = CameraRig.new()
 	cam_rig.name = "CamRig"
 	add_child(cam_rig)
@@ -474,7 +474,7 @@ func _build_hud() -> void:
 
 	_hud_help = _make_label(layer, 16, Color(0.42, 0.32, 0.2))
 	_hud_help.position = Vector2(24, 50)
-	_hud_help.text = "WASD 移动 · 空格 跳（纸人长按滑翔）· E 互动 · 1/2/3 切换 · R 重置\n视角：长按 Q/Tab 旋转 · 左键拖动 转/俯仰 · 右键拖动平移 · 滚轮缩放 · Z/X 俯仰 · C 复位 · M 静音"
+	_hud_help.text = "WASD 移动 · 空格 跳（纸人长按滑翔）· F 互动 · 1/2/3 切换 · R 重置\n视角：长按 Q/E 旋转 · 左键拖动 转/俯仰 · 右键拖动平移 · 滚轮/双指 缩放 · Z/X 俯仰 · C 镜头模式 · V 复位 · M 静音"
 
 	_hud_hint = _make_label(layer, 30)
 	_hud_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -513,7 +513,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				set_active(2)
 			KEY_3:
 				set_active(3)
-			KEY_E:
+			KEY_F:
 				try_interact()
 			KEY_R:
 				reset_room()
@@ -547,10 +547,12 @@ func _process(_delta: float) -> void:
 	if not won:
 		_check_plate()
 		_check_win()
-	# 把相机朝向喂给三只角色（WASD 变成「相机相对」的移动方向）
+	# 把相机朝向喂给三只角色（WASD 变成「相机相对」的移动方向）；跟随镜头要知道跟谁
 	var cy: float = cam_rig.yaw_rad() if cam_rig != null else 0.0
 	for key in chars:
 		chars[key].cam_yaw = cy
+	if cam_rig != null:
+		cam_rig.follow = chars.get(active_kind)
 	_update_hud()
 
 func _in_box(p: Vector3) -> bool:
@@ -689,7 +691,7 @@ func _update_hud() -> void:
 	if _hud_status == null:
 		return
 	var nm: String = String(CHAR_DEFS[active_kind]["name"])
-	_hud_status.text = "当前：%s      1 纸人 · 2 木人 · 3 金属人" % nm + ("      ·  静音" if audio != null and audio.muted else "")
+	_hud_status.text = "当前：%s      1 纸人 · 2 木人 · 3 金属人" % nm + ("      ·  跟随镜头" if cam_rig != null and cam_rig.mode == CameraRig.MODE_FOLLOW else "") + ("      ·  静音" if audio != null and audio.muted else "")
 	var hint := ""
 	if not won and not busy:
 		var c = chars[active_kind]
@@ -698,7 +700,7 @@ func _update_hud() -> void:
 			1:
 				if _in_box(c.position):
 					if pxz.distance_to(SLIT_ANCHOR) <= 1.45:
-						hint = "E：溜缝（从箱盖的缝钻出去）"
+						hint = "F：溜缝（从箱盖的缝钻出去）"
 					else:
 						hint = "纸人：去右前角的缝下面"
 				else:
@@ -707,12 +709,12 @@ func _update_hud() -> void:
 				if _in_box(c.position):
 					if not vine_grown:
 						if pxz.distance_to(Vector2(SOIL_POS.x, SOIL_POS.z)) <= 1.35:
-							hint = "E：生长（在土里长出藤梯）"
+							hint = "F：生长（在土里长出藤梯）"
 						else:
 							hint = "木人：箱底后角有撮土，去那儿"
 					else:
 						if pxz.distance_to(Vector2(VINE_POS.x, VINE_POS.z)) <= 1.35:
-							hint = "E：攀藤出箱"
+							hint = "F：攀藤出箱"
 						else:
 							hint = "藤梯长好了，走到右侧藤下"
 			3:

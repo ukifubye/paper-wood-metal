@@ -58,7 +58,7 @@ func _run() -> void:
 	p_anim.reset_anim()
 	_ok(p_anim.model.position == Vector3.ZERO and p_anim.facing == 0.0, "reset_anim 复位姿势")
 
-	# 1.7 相机 rig：Tab/Q 步进 90°（阻尼到位），C 复位
+	# 1.7 相机 rig：Q/E 步进 90°（阻尼到位），V 复位
 	_ok(main.cam_rig != null and main.cam_rig.camera != null, "相机 rig 已建立")
 	main.cam_rig.rotate_by(90.0)
 	await _wait_cam(main, 90.0)
@@ -70,7 +70,7 @@ func _run() -> void:
 	_ok(absf(absf(main.cam_rig.yaw) - 180.0) < 1.0, "再 +90° → 背面机位 (yaw=%.1f)" % main.cam_rig.yaw)
 	main.cam_rig.reset_view()
 	await _wait_cam(main, 0.0)
-	_ok(absf(wrapf(main.cam_rig.yaw, -180.0, 180.0)) < 1.0, "C 复位回正面机位 (yaw=%.1f)" % main.cam_rig.yaw)
+	_ok(absf(wrapf(main.cam_rig.yaw, -180.0, 180.0)) < 1.0, "V 复位回正面机位 (yaw=%.1f)" % main.cam_rig.yaw)
 
 	# 1.8 相机 rig：俯仰（拖动 / 限幅）/ 滚轮缩放 / 右键平移 / 复位
 	var rig = main.cam_rig
@@ -91,7 +91,7 @@ func _run() -> void:
 	rig.pan_drag(Vector2(80, 0))
 	_ok(not rig.target_desired.is_equal_approx(td0), "右键拖动 → 平移目标点 (%.2f, %.2f)" % [rig.target_desired.x, rig.target_desired.z])
 	rig.reset_view()
-	_ok(rig.target_desired.is_equal_approx(CameraRig.TARGET) and is_equal_approx(rig.dist_desired, CameraRig.DIST) and is_equal_approx(rig.pitch_desired, CameraRig.PITCH_DEG) and absf(rig.yaw_desired) < 0.01, "C 复位：目标点/旋转/俯仰/距离全回默认")
+	_ok(rig.target_desired.is_equal_approx(CameraRig.TARGET) and is_equal_approx(rig.dist_desired, CameraRig.DIST) and is_equal_approx(rig.pitch_desired, CameraRig.PITCH_DEG) and absf(rig.yaw_desired) < 0.01, "V 复位：目标点/旋转/俯仰/距离全回默认")
 
 	# 1.9 音频：总管就绪 / 11 个 SFX + BGM 都在 / 静音开关
 	_ok(main.audio != null, "音频总管已建立")
@@ -111,6 +111,40 @@ func _run() -> void:
 	_ok(main.get_node_or_null("BeamA") != null and main.get_node_or_null("BeamPool") != null, "光柱 + 地面光斑存在")
 	_ok(main.get_node_or_null("Dust") != null and main.get_node_or_null("CrayonSheet") != null and main.get_node_or_null("ToysLabel") != null, "尘埃 + 蜡笔画 + TOYS 标签存在")
 
+	# 1.11 镜头：能拉更近（DIST_MIN≤3.5）/ 双指手势缩放 / C 切换跟随镜头
+	var rig2 = main.cam_rig
+	_ok(CameraRig.DIST_MIN <= 3.5, "镜头可以拉得很近 (DIST_MIN=%.1f)" % CameraRig.DIST_MIN)
+	rig2.reset_view()
+	rig2.dist_desired = 16.5
+	var mg := InputEventMagnifyGesture.new()
+	mg.factor = 1.25
+	rig2._unhandled_input(mg)
+	_ok(rig2.dist_desired < 16.5, "捏合放大 → 拉近 (dist=%.1f)" % rig2.dist_desired)
+	var pg := InputEventPanGesture.new()
+	pg.delta = Vector2(0, 1.0)
+	var before_pan: float = rig2.dist_desired
+	rig2._unhandled_input(pg)
+	_ok(rig2.dist_desired < before_pan, "双指上下滑动 → 缩放 (%.1f → %.1f)" % [before_pan, rig2.dist_desired])
+	rig2.reset_view()
+	main.set_active(1, true)
+	rig2.toggle_mode()
+	_ok(rig2.mode == CameraRig.MODE_FOLLOW, "C → 跟随当前角色镜头")
+	for i in 120:
+		await process_frame
+	var want_t: Vector3 = main.chars[1].global_position + Vector3(0, CameraRig.FOLLOW_HEIGHT, 0)
+	_ok(rig2.target.distance_to(want_t) < 0.3, "跟随目标贴住纸人 (Δ=%.2f)" % rig2.target.distance_to(want_t))
+	main.set_active(2)
+	for i in 120:
+		await process_frame
+	want_t = main.chars[2].global_position + Vector3(0, CameraRig.FOLLOW_HEIGHT, 0)
+	_ok(rig2.target.distance_to(want_t) < 0.3, "切到木人后镜头跟过去 (Δ=%.2f)" % rig2.target.distance_to(want_t))
+	_ok(rig2.dist < 8.0, "跟随镜头更近 (dist=%.1f)" % rig2.dist)
+	rig2.toggle_mode()
+	_ok(rig2.mode == CameraRig.MODE_GLOBAL, "再按 C → 回全局镜头")
+	for i in 120:
+		await process_frame
+	_ok(rig2.target.distance_to(CameraRig.TARGET) < 0.5, "回全局后目标点回房间中心")
+
 	# 2. 切换
 	main.set_active(2)
 	_ok(main.active_kind == 2 and main.chars[2].active and not main.chars[1].active, "切到木人")
@@ -122,7 +156,19 @@ func _run() -> void:
 	var paper = main.chars[1]
 	paper.position = Vector3(-1.35, 0.3, 1.05)
 	await process_frame
-	main.try_interact()
+	# F = 互动（E 键已改作相机顺时针旋转）：先发 E 应无事发生，再发 F 应触发溜缝
+	var ev_e := InputEventKey.new()
+	ev_e.keycode = KEY_E
+	ev_e.pressed = true
+	main._unhandled_input(ev_e)
+	await process_frame
+	_ok(not main.busy, "E 键不再触发互动（E 归相机旋转）")
+	var ev_f := InputEventKey.new()
+	ev_f.keycode = KEY_F
+	ev_f.pressed = true
+	main._unhandled_input(ev_f)
+	await process_frame
+	_ok(main.busy, "F 键触发互动（溜缝）")
 	await _wait_idle(main)
 	_ok(main.chars[1].position.y > 2.5, "纸人溜缝到箱盖上 (y=%.2f)" % main.chars[1].position.y)
 	_ok(not main._in_box(main.chars[1].position), "纸人已不在箱内")
