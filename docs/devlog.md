@@ -181,3 +181,18 @@
 **测试**：test_m0 42 → **53 项**（+E 键不再互动 / F 键触发溜缝 / DIST_MIN≤3.5 / 捏合手势拉近 / 双指滑动缩放 / C 进跟随 / 目标贴纸人 / 切木人跟过去 / 跟随距离 <8 / 再 C 回全局 / 回全局目标点回中心）；test_input 加「长按 E 20 帧 → yaw_desired=+28.0（与 Q 的 −27.2 反向）」
 
 **截图**：`tests/capture_follow.gd` → screenshots/cam2_{follow_paper,follow_metal,global_close}.png（+ cam2_sheet.png）
+
+## 2026-12-20 · 阶段 9：纸人「溜缝」改成「趴下钻门缝」（不再跑到箱盖上）
+
+用户反馈：纸人钻缝跑到箱盖顶上不直观。
+
+- **同一扇右侧小门**（金属人踩压力板会翻成斜坡的那扇）：门板底边从 y=0.2 抬到 **y=0.56**（比箱底 0.30 高 0.26）→ 门底下多出一道可见的**门缝**，缝里放了加色微光 `GapGlow`（吸引注意）
+  - 铰链仍在 (−0.88, 0.2)：门板翻开 −95° 后斜坡起点 x≈−0.52，和箱沿(−0.75)之间 0.23 的缺口 < 胶囊半径 0.34 → 金属人照样能走出去（tests/probe_metal_exit.gd 探针：x 走到 1.03 OUT）
+- **`_try_crawl()` 替换原来的 `_try_slip()`**（tween 时间线，约 1.8s）：
+  1. 走到门缝前 0.22s → 2. **趴下**：`Model.rotation.x → 78°`（前倾贴地）+ `Model.position.y → 0.16`（别陷进地板），facing 朝 +X
+  3. **匍匐**：`_wiggle` 循环 tween 让 `rotation:z` ±0.14 左右扭；位置 `CRAWL_IN(-1.42,0.3)` → `CRAWL_MID(-0.62,0.3)`（正卡在缝里）→ `CRAWL_OUT(-0.10,0.0)`（落地箱外）
+  4. **站起**：rotation.x/y 归零 → `_on_crawl_done()` 清 `_wiggle`、恢复 `scripted_pose=false`
+- `toy_char.gd` 加 `scripted_pose` 标志：被 freeze 时若在脚本演出就不跑 `_rest_pose()`（否则每帧把趴姿抹回站姿）
+- 滑翔（空中长按空格）保留为纸人被动能力：箱外提示改成「纸人出来了！空中长按空格 = 滑翔」（本房不再强制教滑翔，留给书桌房从桌面滑下来）
+- HUD 提示：箱内 →「纸人：右侧小门底下有条门缝，趴下就能钻过去」/ 门前 →「F：趴下钻缝（从门底下的缝爬出去）」
+- 测试：53 → **54 项**（趴下时 rotX≈78° / 爬到箱外 x=−0.10,y=0.00 / 站起姿势复位）；新增 `tests/capture_crawl.gd` 7 帧动作序列 → screenshots/crawl_{0..6}.png + crawl_sheet.png

@@ -7,7 +7,7 @@
 
 - 设计稿：`docs/design-v0.2.md` · 开发日志：`docs/devlog.md`
 - 引擎：Godot 4.7.2（GDScript，GL Compatibility，可导出 Web）
-- 已验证：逻辑测试 53/53 ✅ · 输入链路（含相机相对）✅ · 相机（Q/E 旋转 / 拖动 / 平移 / 滚轮+双指缩放 / C 全局↔跟随 / V 复位）✅ · 音效（11 SFX + BGM）✅ · 美术氛围 ✅ · Web 导出 ✅ · GitHub Pages 上线 ✅
+- 已验证：逻辑测试 54/54 ✅ · 输入链路（含相机相对）✅ · 相机（Q/E 旋转 / 拖动 / 平移 / 滚轮+双指缩放 / C 全局↔跟随 / V 复位）✅ · 音效（11 SFX + BGM）✅ · 美术氛围 ✅ · Web 导出 ✅ · GitHub Pages 上线 ✅
 
 ## 运行
 
@@ -15,7 +15,7 @@
 # 桌面打开
 godot --path .
 
-# 无头逻辑测试（53 项）
+# 无头逻辑测试（54 项）
 godot --headless --path . --script res://tests/test_m0.gd
 
 # 输入链路冒烟（注入 D 键，纸人应右移并转身）
@@ -51,7 +51,7 @@ cd build/web && python3 -m http.server 8765   # 打开 http://localhost:8765/ind
 
 ## 通关流程（玩具箱）
 
-1. **纸人**：走到箱内右前角"缝"下 → E 溜缝 → 落到箱盖上 → 走到盖沿跳下、长按空格滑翔到地面
+1. **纸人**：走到箱内**右侧小门底下的门缝**前 → **F 趴下钻缝**（模型前倾贴地、匍匐穿过门缝）→ 爬到箱外地板（门缝有微光提示）
 2. **木人**：走到箱底后角的土堆 → E 生长（长出藤梯）→ 走到右侧藤下 → E 攀藤出箱
 3. **金属人**：太重爬不了藤 → 走到箱内左后角的**压力板**上 → 右侧小门翻下变成斜坡 → 走门出去
 4. 三只都站上右侧**橙色地毯** → 通关
@@ -66,7 +66,7 @@ src/audio.gd           音频总管（SFX 池 + 滑翔风声循环 + BGM 循环 
 assets/audio/          sfx_*.wav ×11 + bgm_toybox.wav（全部 scripts/gen_audio.py 合成，无外部素材）
 assets/models/         ch_paper.glb / ch_wood.glb / ch_metal.glb（Tripo，2K 贴图）
 assets/fonts/CJK.ttf   嵌入字体子集（Web 必需，否则中文变豆腐块）
-tests/test_m0.gd       无头逻辑测试（53 项）
+tests/test_m0.gd       无头逻辑测试（54 项）
 tests/capture.gd       截图探针（整房）
 tests/capture_chars.gd 三只主角近景截图
 tests/capture_anim.gd 程序化动效 20 帧序列（做 GIF）

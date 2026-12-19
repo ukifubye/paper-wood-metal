@@ -17,8 +17,11 @@ const WALL_H := 2.2
 const LID_TOP := 2.72
 
 # ---------- 交互锚点 ----------
-const SLIT_ANCHOR := Vector2(-1.35, 1.05)      # 箱内右前角：箱盖的缝
-const SLIP_TARGET := Vector3(-2.15, LID_TOP, 0.95)  # 纸人溜缝后落在箱盖上
+# 纸人溜缝 = 从右侧小门底下的门缝趴下钻出去（门板底边抬高 0.26 留出缝）
+const GAP_ANCHOR := Vector2(-1.15, -0.5)       # 门缝前（箱内）
+const CRAWL_IN := Vector3(-1.42, 0.30, -0.5)   # 趴下位置
+const CRAWL_MID := Vector3(-0.62, 0.30, -0.5)  # 正钻在缝里（已过门板平面）
+const CRAWL_OUT := Vector3(-0.10, 0.0, -0.5)   # 完全爬出来（箱外地板 y=0）
 const SOIL_POS := Vector3(-2.0, 0.30, -1.9)    # 土堆
 const VINE_POS := Vector3(-1.36, 0.30, 0.95)   # 藤梯底部
 const PLATE_POS := Vector3(-4.3, 0.30, -1.95)  # 压力板
@@ -55,6 +58,7 @@ var gate_open: bool = false
 var plate_pressed: bool = false
 
 var _tween: Tween
+var _wiggle: Tween
 var _hinge: Node3D
 var _vine_root: Node3D
 var _hud_status: Label
@@ -232,8 +236,9 @@ func _build_toybox() -> void:
 	_hinge.name = "GateHinge"
 	_hinge.position = Vector3(-0.88, 0.2, -0.5)
 	add_child(_hinge)
-	_add_box(_hinge, Vector3(0, 1.1, 0), Vector3(0.22, 2.2, 1.4), Color(1, 1, 1), true, "GatePanel", true, 0.0, 1.0, "tex_wood_floor", Vector2(0.5, 1.0))
-	_add_box(_hinge, Vector3(0.13, 1.1, 0.45), Vector3(0.08, 0.16, 0.16), Color(0.35, 0.25, 0.14), false, "GateKnob")
+	# 门板底边在 y=0.56（比箱底 0.30 高 0.26）→ 底下一道「门缝」，只有纸人能趴下钻过去
+	_add_box(_hinge, Vector3(0, 1.28, 0), Vector3(0.22, 1.84, 1.4), Color(1, 1, 1), true, "GatePanel", true, 0.0, 1.0, "tex_wood_floor", Vector2(0.5, 1.0))
+	_add_box(_hinge, Vector3(0.13, 1.28, 0.45), Vector3(0.08, 0.16, 0.16), Color(0.35, 0.25, 0.14), false, "GateKnob")
 
 	# 箱内补光：俯视镜头下让箱里三只看得清（不然阴影里全糊成一片棕）
 	var box_light := OmniLight3D.new()
@@ -333,6 +338,8 @@ func _build_atmosphere() -> void:
 	dust.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(dust)
 
+	# 门缝微光（提示这儿的缝能钻）：竖直加色面片，贴在门缝内侧
+	_quad(self, Vector3(-1.0, 0.43, -0.5), Vector2(1.25, 0.3), Vector3(0, 90, 0), "tex_soft_dot", true, 0.55, "GapGlow")
 	# 男孩的痕迹：地上的蜡笔画（三只小人 + 太阳 + 箭头指着箱子）
 	_quad(self, Vector3(1.05, 0.008, -1.55), Vector2(1.35, 1.0), Vector3(-90, 14, 0), "tex_crayon", false, 1.0, "CrayonSheet")
 	# 「TOYS」手写标签（箱前唇外侧）+ 打包胶带（箱盖边缘 / 前唇顶面）
@@ -596,23 +603,55 @@ func try_interact() -> void:
 	var c = chars[active_kind]
 	match active_kind:
 		1:
-			_try_slip(c)
+			_try_crawl(c)
 		2:
 			_try_wood(c)
 
-func _try_slip(c) -> void:
+## 纸人溜缝：走到右侧小门底下 → 趴下（模型前倾 78° 贴地）→ 从门缝匍匐爬出去 → 站起。
+func _try_crawl(c) -> void:
 	if not _in_box(c.position):
 		return
-	if Vector2(c.position.x, c.position.z).distance_to(SLIT_ANCHOR) > 1.45:
+	if Vector2(c.position.x, c.position.z).distance_to(GAP_ANCHOR) > 1.5:
 		return
 	busy = true
 	c.frozen = true
+	c.velocity = Vector3.ZERO
+	c.scripted_pose = true                 # 别让 toy_char 的 _rest_pose 把趴姿抹掉
+	c.facing = PI * 0.5                    # 面朝 +X（门的方向）
+	var m: Node3D = c.model
+	m.rotation = Vector3(0.0, c.facing, 0.0)
 	audio.play("slip", 1.0, -3.0)
 	_tween = create_tween()
-	_tween.tween_property(c, "scale", Vector3(1.4, 0.25, 1.0), 0.18)
-	_tween.tween_property(c, "position", SLIP_TARGET, 0.35).set_trans(Tween.TRANS_SINE)
-	_tween.tween_property(c, "scale", Vector3.ONE, 0.2)
-	_tween.finished.connect(_on_action_done.bind(c))
+	# 1) 走到门缝前
+	_tween.tween_property(c, "position", CRAWL_IN, 0.22).set_trans(Tween.TRANS_SINE)
+	# 2) 趴下（前倾贴地 + 抬高一点别陷进地板）
+	_tween.set_parallel(true)
+	_tween.tween_property(m, "rotation:x", deg_to_rad(78.0), 0.26)
+	_tween.tween_property(m, "position:y", 0.16, 0.26)
+	_tween.set_parallel(false)
+	# 3) 匍匐：左右扭动的循环 tween + 位置推进（钻进缝 → 完全爬出、落到箱外地板）
+	_wiggle = create_tween().set_loops(0)
+	_wiggle.set_trans(Tween.TRANS_SINE)
+	_wiggle.tween_property(m, "rotation:z", 0.14, 0.13)
+	_wiggle.tween_property(m, "rotation:z", -0.14, 0.13)
+	_tween.tween_property(c, "position", CRAWL_MID, 0.55).set_trans(Tween.TRANS_SINE)
+	_tween.tween_property(c, "position", CRAWL_OUT, 0.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	# 4) 站起
+	_tween.set_parallel(true)
+	_tween.tween_property(m, "rotation:x", 0.0, 0.24)
+	_tween.tween_property(m, "position:y", 0.0, 0.24)
+	_tween.tween_property(m, "rotation:z", 0.0, 0.12)
+	_tween.set_parallel(false)
+	_tween.finished.connect(_on_crawl_done.bind(c))
+
+func _on_crawl_done(c) -> void:
+	if _wiggle != null and _wiggle.is_valid():
+		_wiggle.kill()
+	if c.model != null:
+		c.model.rotation = Vector3(0.0, c.facing, 0.0)
+		c.model.position = Vector3.ZERO
+	c.scripted_pose = false
+	_on_action_done(c)
 
 func _try_wood(c) -> void:
 	if not _in_box(c.position):
@@ -663,6 +702,8 @@ func _on_gate_thud() -> void:
 func reset_room() -> void:
 	if _tween != null and _tween.is_valid():
 		_tween.kill()
+	if _wiggle != null and _wiggle.is_valid():
+		_wiggle.kill()
 	busy = false
 	won = false
 	audio.set_gliding(false)
@@ -678,6 +719,7 @@ func reset_room() -> void:
 	for key in chars:
 		var c = chars[key]
 		c.frozen = false
+		c.scripted_pose = false
 		c.velocity = Vector3.ZERO
 		c.scale = Vector3.ONE
 		c.position = CHAR_DEFS[key]["spawn"]
@@ -699,12 +741,12 @@ func _update_hud() -> void:
 		match active_kind:
 			1:
 				if _in_box(c.position):
-					if pxz.distance_to(SLIT_ANCHOR) <= 1.45:
-						hint = "F：溜缝（从箱盖的缝钻出去）"
+					if pxz.distance_to(GAP_ANCHOR) <= 1.5:
+						hint = "F：趴下钻缝（从门底下的缝爬出去）"
 					else:
-						hint = "纸人：去右前角的缝下面"
+						hint = "纸人：右侧小门底下有条门缝，趴下就能钻过去"
 				else:
-					hint = "空中长按空格 = 滑翔"
+					hint = "纸人出来了！空中长按空格 = 滑翔"
 			2:
 				if _in_box(c.position):
 					if not vine_grown:

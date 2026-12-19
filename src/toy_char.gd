@@ -15,6 +15,7 @@ var active: bool = false
 var frozen: bool = false
 var gravity: float = 20.0
 var gliding: bool = false
+var scripted_pose: bool = false   # 脚本演出（趴下钻缝）中：_rest_pose 别动模型姿势
 
 var model: Node3D = null      # 外观包裹层：程序化动效（bob / pitch / roll / 朝向）作用在它身上
 var mesh_node: Node3D = null  # 真正的模型（GLB 或胶囊回退），静态朝向补偿在它身上
@@ -33,7 +34,8 @@ func _physics_process(delta: float) -> void:
 		if _glide_prev:
 			_glide_prev = false
 			glide_changed.emit(kind, false)
-		_rest_pose(delta)
+		if not scripted_pose:
+			_rest_pose(delta)
 		return
 
 	# 重力

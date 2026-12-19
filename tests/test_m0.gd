@@ -151,12 +151,12 @@ func _run() -> void:
 	main.set_active(3)
 	_ok(main.active_kind == 3 and main.chars[3].active and not main.chars[2].active, "切到金属人")
 
-	# 3. 纸人溜缝 → 箱盖上
+	# 3. 纸人趴下钻门缝 → 箱外地板
 	main.set_active(1)
 	var paper = main.chars[1]
-	paper.position = Vector3(-1.35, 0.3, 1.05)
+	paper.position = Vector3(-1.35, 0.3, -0.5)      # 站到右侧小门底下的门缝前
 	await process_frame
-	# F = 互动（E 键已改作相机顺时针旋转）：先发 E 应无事发生，再发 F 应触发溜缝
+	# F = 互动（E 键已改作相机顺时针旋转）：先发 E 应无事发生，再发 F 应触发趴下钻缝
 	var ev_e := InputEventKey.new()
 	ev_e.keycode = KEY_E
 	ev_e.pressed = true
@@ -168,11 +168,13 @@ func _run() -> void:
 	ev_f.pressed = true
 	main._unhandled_input(ev_f)
 	await process_frame
-	_ok(main.busy, "F 键触发互动（溜缝）")
+	_ok(main.busy, "F 键触发互动（趴下钻门缝）")
+	await create_timer(0.45).timeout
+	_ok(paper.scripted_pose and paper.model.rotation.x > deg_to_rad(55.0), "钻缝时纸人趴下（模型前倾 rotX=%.0f°）" % rad_to_deg(paper.model.rotation.x))
 	await _wait_idle(main)
-	_ok(main.chars[1].position.y > 2.5, "纸人溜缝到箱盖上 (y=%.2f)" % main.chars[1].position.y)
-	_ok(not main._in_box(main.chars[1].position), "纸人已不在箱内")
-	_ok(absf(main.chars[1].scale.y - 1.0) < 0.01, "溜缝后纸人恢复原大")
+	_ok(paper.position.x > -0.4 and absf(paper.position.y) < 0.05, "纸人从门缝爬到箱外地板 (x=%.2f, y=%.2f)" % [paper.position.x, paper.position.y])
+	_ok(not main._in_box(paper.position), "纸人已不在箱内")
+	_ok(not paper.scripted_pose and absf(paper.model.rotation.x) < 0.01, "爬出后站起（姿势复位）")
 
 	# 4. 木人：生长 + 攀藤
 	main.set_active(2)
