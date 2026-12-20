@@ -18,7 +18,7 @@ var gliding: bool = false
 var scripted_pose: bool = false   # 脚本演出（趴下钻缝）中：_rest_pose 别动模型姿势
 var in_wind: bool = false         # 在风区里（main 每帧喂）：纸人张开滑翔会被风托起、往前送
 var wind_lift: float = 24.0       # 风的升力（> gravity 才会往上升）
-var wind_push: float = 2.6        # 风往前（+Z）推的速度
+var wind_push: float = 2.4        # 风往前（+Z）推的速度
 
 var model: Node3D = null      # 外观包裹层：程序化动效（bob / pitch / roll / 朝向）作用在它身上
 var mesh_node: Node3D = null  # 真正的模型（GLB 或胶囊回退），静态朝向补偿在它身上
@@ -44,8 +44,8 @@ func _physics_process(delta: float) -> void:
 	# 重力
 	if not is_on_floor():
 		velocity.y -= gravity * delta
-		if can_glide and gliding and velocity.y < -1.6:
-			velocity.y = -1.6
+		if can_glide and gliding and velocity.y < -2.6:
+			velocity.y = -2.6
 	else:
 		gliding = false
 

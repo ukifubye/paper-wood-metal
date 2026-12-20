@@ -102,12 +102,16 @@ func _run() -> void:
 	await _cam(Vector3(4.4, 0.3, 1.2), 0.0, 34.0, 9.0)
 	await _shot("%s_4_unplugged.png" % prefix)
 
-	# 5 木人滑电线到椅面
+	# 5 木人滑电线（滑到一半抓动作）+ 落到椅面
 	main.chars[2].position = Vector3(3.6, 0.0, 1.3)
 	await process_frame
 	main.try_interact()
+	for i in 30:
+		await process_frame
+	await _cam(Vector3(2.0, -0.6, 3.2), 24.0, 28.0, 12.0)
+	await _shot("%s_5a_ropeslide.png" % prefix)
 	await _wait_idle()
-	await _cam(Vector3(1.6, -0.6, 3.0), 20.0, 34.0, 9.0)
+	await _cam(Vector3(1.2, -0.7, 7.6), 16.0, 32.0, 12.0)
 	await _shot("%s_5_chair.png" % prefix)
 
 	# 6 提示面板（第二关 4 层看两条）

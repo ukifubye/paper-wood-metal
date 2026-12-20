@@ -7,7 +7,7 @@
 
 - 设计稿：`docs/design-v0.2.md` · 开发日志：`docs/devlog.md`
 - 引擎：Godot 4.7.2（GDScript，GL Compatibility，可导出 Web）
-- 已验证：逻辑测试 第一关 78/78 ✅ + 第二关 57/57 ✅ · 输入链路（含相机相对）✅ · 相机（Q/E 旋转 / 拖动 / 平移 / 滚轮+双指缩放 / C 全局↔跟随 / V 复位）✅ · 音效（11 SFX + BGM）✅ · 美术氛围 ✅ · Web 导出 ✅ · GitHub Pages 上线 ✅
+- 已验证：逻辑测试 第一关 78/78 ✅ + 第二关 60/60 ✅ · 输入链路（含相机相对）✅ · 相机（Q/E 旋转 / 拖动 / 平移 / 滚轮+双指缩放 / C 全局↔跟随 / V 复位）✅ · 音效（11 SFX + BGM）✅ · 美术氛围 ✅ · Web 导出 ✅ · GitHub Pages 上线 ✅
 
 ## 运行
 
@@ -15,7 +15,7 @@
 # 桌面打开
 godot --path .
 
-# 无头逻辑测试（第一关 78 项 + 第二关 57 项）
+# 无头逻辑测试（第一关 78 项 + 第二关 60 项）
 godot --headless --path . --script res://tests/test_m0.gd
 
 # 输入链路冒烟（注入 D 键，纸人应右移并转身）
@@ -90,7 +90,7 @@ assets/audio/          sfx_*.wav ×11 + bgm_toybox.wav（全部 scripts/gen_audi
 assets/models/         ch_paper.glb / ch_wood.glb / ch_metal.glb（Tripo，2K 贴图）
 assets/fonts/CJK.ttf   嵌入字体子集（Web 必需，否则中文变豆腐块）
 tests/test_m0.gd       第一关逻辑测试（78 项）
-tests/test_l2.gd       第二关逻辑测试（57 项）
+tests/test_l2.gd       第二关逻辑测试（60 项）
 tests/capture.gd       截图探针（整房）
 tests/capture_chars.gd 三只主角近景截图
 tests/capture_anim.gd 程序化动效 20 帧序列（做 GIF）

@@ -49,7 +49,8 @@ func _run() -> void:
 	_ok(main._lamp_light != null and main._lamp_light.light_energy > 1.0, "台灯亮着（插着电）")
 	_ok(main._arc != null and main._arc.visible, "电线破皮处有电弧")
 	_ok(main.chars[1].position.y > -0.1, "纸人出生在桌面上")
-	_ok(absf(main.cam_rig.pitch_desired - 42.0) < 0.01, "第二关默认机位已设置 (pitch=%.0f)" % main.cam_rig.pitch_desired)
+	_ok(absf(main.cam_rig.pitch_desired - 40.0) < 0.01, "第二关默认机位已设置 (pitch=%.0f)" % main.cam_rig.pitch_desired)
+	_ok(main._lvl.get_node_or_null("BgBoxBody") != null and main._lvl.get_node_or_null("BgRug") != null, "背景里有第一关的玩具箱 + 橙地毯（同一间房）")
 	_ok(main._tip_layers()[0].find("椅子") >= 0, "第二关提示第 1 层说椅子「%s」" % main._tip_layers()[0])
 
 	var paper = main.chars[1]
@@ -146,16 +147,16 @@ func _run() -> void:
 	for i in 360:
 		await physics_frame
 		diag_max_y = maxf(diag_max_y, paper.position.y)
-		if paper.position.y < -0.9 and paper.position.z > 2.6:
+		if paper.position.y < -0.9 and paper.position.z > 6.8:
 			landed = true
 			break
 	_key(KEY_SPACE, false)
 	await process_frame
 	_ok(landed, "纸人乘风滑翔，飘到椅面 (x=%.2f y=%.2f z=%.2f)" % [paper.position.x, paper.position.y, paper.position.z])
 	_ok(diag_max_y > 0.4, "风把纸人托起来了 (最高 y=%.2f)" % diag_max_y)
-	_ok(paper.position.z > 2.9 and paper.position.x > -0.4 and paper.position.x < 2.2, "落点在椅子坐垫范围内")
+	_ok(paper.position.z > 6.9 and paper.position.z < 9.9 and paper.position.x > -0.4 and paper.position.x < 2.2, "落点在椅子坐垫范围内")
 
-	# 5.5 没风的对比：纸人从桌沿跳 + 滑翔飘不过去（掉下去 → 回起点）
+	# 5.5 没风的对比：踩着 S 助跑 + 跳 + 滑翔也够不着（椅子够远）→ 掉下去回起点
 	main.set_active(3, true)
 	metal.position = Vector3(-0.67, 0.0, -0.8)
 	await process_frame
@@ -164,19 +165,23 @@ func _run() -> void:
 	await process_frame
 	_ok(not main.fan_on, "风停了")
 	main.set_active(1, true)
-	paper.position = Vector3(0.6, 0.0, 0.5)
+	paper.position = Vector3(0.6, 0.0, 0.9)
 	paper.velocity = Vector3.ZERO
 	await process_frame
 	await process_frame
 	_ok(not paper.in_wind, "没风时 in_wind 为假")
+	_key(KEY_S, true)        # 往椅子方向助跑
 	_key(KEY_SPACE, true)
-	await process_frame
-	await process_frame
+	for i in 40:
+		await physics_frame
 	_key(KEY_SPACE, false)
+	_key(KEY_S, false)
 	await create_timer(1.6).timeout
-	_ok(paper.position.y > -0.5 and paper.position.z < 2.0, "没风：纸人飘不过去（被拽回起点）(y=%.2f z=%.2f)" % [paper.position.y, paper.position.z])
-	# 重新接通风扇，进入下一步
+	_ok(paper.position.y > -0.6 and paper.position.z < 6.9, "没风时纸人助跑滑翔也够不着 → 掉下去回桌上 (y=%.2f z=%.2f)" % [paper.position.y, paper.position.z])
+	# 重新接通风扇
 	main.set_active(3, true)
+	metal.position = Vector3(-0.67, 0.0, -0.8)
+	await process_frame
 	main.try_interact()
 	await process_frame
 	await process_frame
@@ -218,15 +223,21 @@ func _run() -> void:
 	await process_frame
 	main.try_interact()
 	_ok(main.busy, "木人抓住电线往下滑")
+	var swing_max := 0.0
+	for i in 45:
+		await process_frame
+		swing_max = maxf(swing_max, absf(wood.model.rotation.z))
+	_ok(wood.scripted_pose and swing_max > 0.14, "滑索时木人吊着电线晃（最大摆角 %.2f 弧度 = %.0f°）" % [swing_max, rad_to_deg(swing_max)])
 	await _wait_idle(main)
-	_ok(wood.position.y < -0.8 and wood.position.z > 2.6, "木人滑到椅面 (y=%.2f z=%.2f)" % [wood.position.y, wood.position.z])
+	_ok(not wood.scripted_pose and absf(wood.model.rotation.z) < 0.01, "落地后姿势复原")
+	_ok(wood.position.y < -0.8 and wood.position.z > 6.5, "木人滑到椅面 (y=%.2f z=%.2f)" % [wood.position.y, wood.position.z])
 	main.set_active(3, true)
 	metal.position = Vector3(3.6, 0.0, 1.3)
 	await process_frame
 	main.try_interact()
 	await _wait_idle(main)
-	_ok(metal.position.y < -0.8 and metal.position.z > 2.6, "金属人（断电后）滑到椅面 (y=%.2f z=%.2f)" % [metal.position.y, metal.position.z])
-	paper.position = Vector3(0.6, -1.0, 4.0)     # 纸人也在椅子上（上面无风那步把她拽回了桌面）
+	_ok(metal.position.y < -0.8 and metal.position.z > 6.5, "金属人（断电后）滑到椅面 (y=%.2f z=%.2f)" % [metal.position.y, metal.position.z])
+	paper.position = Vector3(0.6, -1.0, 8.4)     # 纸人也在椅子上（上面无风那步把她拽回了桌面）
 	await process_frame
 	await process_frame
 	await process_frame
