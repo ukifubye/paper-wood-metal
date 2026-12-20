@@ -22,14 +22,21 @@ const GAP_ANCHOR := Vector2(-1.15, -0.5)       # 门缝前（箱内）
 const CRAWL_IN := Vector3(-1.42, 0.30, -0.5)   # 趴下位置
 const CRAWL_MID := Vector3(-0.62, 0.30, -0.5)  # 正钻在缝里（已过门板平面）
 const CRAWL_OUT := Vector3(-0.10, 0.0, -0.5)   # 完全爬出来（箱外地板 y=0）
-const SOIL_POS := Vector3(-2.0, 0.30, -1.9)    # 土堆
-const VINE_POS := Vector3(-1.36, 0.30, 0.95)   # 藤梯底部
+# —— 关卡「一扇门 · 三把锁」 ——
+#   ① 门被门外侧一根小插销锁着 → 只有纸人能钻门缝出去拔掉它
+#   ② 压力板只有金属人压得住（一松脚门就弹回）
+#   ③ 藤蔓长在门内侧墙角、缠住门轴 → 门板落下去就不再弹回
+const SOIL_POS := Vector3(-1.62, 0.30, -1.72)  # 土堆：门内侧墙角（藤就在门边）
+const LATCH_ANCHOR := Vector2(-0.46, -0.80)    # 插销（门的外侧、靠下）
 const PLATE_POS := Vector3(-4.3, 0.30, -1.95)  # 压力板
-const WOOD_CLIMB_TOP := Vector3(-1.36, 2.55, 0.95)
-const WOOD_OUT_POS := Vector3(0.45, 0.0, 0.95)
+const GATE_OPEN_DEG := -95.0
+const TIP_TOTAL := 4
 
 const EXIT_MIN := Vector2(3.4, 0.3)
 const EXIT_MAX := Vector2(6.6, 2.9)
+
+const HELP_COMPACT := "WASD 移动 · 空格 跳（纸人长按滑翔）· F 互动 · 1/2/3 切换 · R 重置 · H 提示 · F1 键位/视角"
+const HELP_FULL := "WASD 移动 · 空格 跳（纸人长按滑翔）· F 互动 · 1/2/3 切换 · R 重置 · H 提示 · Esc 关提示\n视角：长按 Q/E 旋转 · 左键拖动 转/俯仰 · 右键拖动平移 · 滚轮/双指 缩放 · Z/X 俯仰 · C 镜头模式 · V 复位 · M 静音 · F1 收起提示"
 
 const CHAR_DEFS := {
 	1: {"name": "纸人", "speed": 5.2, "jump": 5.4, "radius": 0.26, "height": 0.92,
@@ -55,15 +62,37 @@ var busy: bool = false
 var won: bool = false
 var vine_grown: bool = false
 var gate_open: bool = false
-var plate_pressed: bool = false
+var plate_pressed: bool = false      # = 金属人此刻正站在压力板上
+var latch_open: bool = false         # 门外的插销已被纸人拔掉
+var gate_propped: bool = false       # 藤缠住门轴 → 门落下去不再弹回
+var last_toast: String = ""          # 最近一条反馈（测试/调试用）
+var tips_unlocked: int = 0           # 已解锁的提示层数（0 = 还没点开过）
+var tips_open: bool = false
+var help_open: bool = false
 
 var _tween: Tween
 var _wiggle: Tween
 var _hinge: Node3D
 var _vine_root: Node3D
+var _latch: Node3D
+var _latch_home: Vector3
+var _latch_fallen: Node3D
+var _plate: Node3D
+var _plate_home: Vector3
+var _gate_tweak: Tween
+var _rattle_cd: float = 0.0
+var _latch_warned: bool = false
+var _light_cd: float = 0.0
+var _light_prev: Dictionary = {1: false, 2: false}
+var _toast_left: float = 0.0
 var _hud_status: Label
 var _hud_help: Label
-var _hud_hint: Label
+var _toast_lbl: Label
+var _tip_btn: Button
+var _tip_panel: Panel
+var _tip_text: Label
+var _tip_count: Label
+var _tip_more: Button
 var _win_layer: CanvasLayer
 var _font: Font
 var cam_rig: Node
@@ -239,6 +268,13 @@ func _build_toybox() -> void:
 	# 门板底边在 y=0.56（比箱底 0.30 高 0.26）→ 底下一道「门缝」，只有纸人能趴下钻过去
 	_add_box(_hinge, Vector3(0, 1.28, 0), Vector3(0.22, 1.84, 1.4), Color(1, 1, 1), true, "GatePanel", true, 0.0, 1.0, "tex_wood_floor", Vector2(0.5, 1.0))
 	_add_box(_hinge, Vector3(0.13, 1.28, 0.45), Vector3(0.08, 0.16, 0.16), Color(0.35, 0.25, 0.14), false, "GateKnob")
+	# 门轴（一根横着的木棍，看得见「轴」藤才能缠）
+	_add_box(_hinge, Vector3(0, 0.02, 0), Vector3(0.07, 0.07, 1.42), Color(0.32, 0.23, 0.12), false, "GateHingeRod")
+	# 门外侧的插销：木栓从门板外表面横着插进门框边的木托里（带一截红线头）
+	_latch = _add_box(_hinge, Vector3(0.18, 0.52, 0.22), Vector3(0.07, 0.12, 0.36), Color(0.45, 0.32, 0.18), false, "LatchBolt")
+	_latch_home = _latch.position
+	_add_box(_latch, Vector3(0, 0, -0.21), Vector3(0.085, 0.135, 0.07), Color(0.86, 0.26, 0.2), false, "LatchTip")
+	_add_box(self, Vector3(-0.70, 0.72, 0.30), Vector3(0.13, 0.22, 0.14), Color(0.50, 0.36, 0.2), false, "LatchChock")
 
 	# 箱内补光：俯视镜头下让箱里三只看得清（不然阴影里全糊成一片棕）
 	var box_light := OmniLight3D.new()
@@ -253,21 +289,64 @@ func _build_toybox() -> void:
 func _build_vine() -> void:
 	_vine_root = Node3D.new()
 	_vine_root.name = "Vine"
-	_vine_root.position = VINE_POS
+	_vine_root.position = SOIL_POS
 	add_child(_vine_root)
 	var green := Color(0.36, 0.62, 0.28)
-	# 两根立杆
-	_add_box(_vine_root, Vector3(0, 1.15, 0.26), Vector3(0.08, 2.3, 0.08), green, false, "VinePoleA")
-	_add_box(_vine_root, Vector3(0, 1.15, -0.26), Vector3(0.08, 2.3, 0.08), green, false, "VinePoleB")
-	# 横档
-	for i in range(7):
-		_add_box(_vine_root, Vector3(0, 0.3 + i * 0.33, 0), Vector3(0.55, 0.07, 0.12), green, false, "VineRung%d" % i)
+	# 藤从土里长出来 → 顺着门框爬上去 → 再绕回门轴、把门轴缠死（门落下去就弹不回来）
+	var pts: Array = [
+		Vector3(0.0, 0.0, 0.0), Vector3(0.08, 0.50, 0.05), Vector3(0.30, 0.95, 0.22),
+		Vector3(0.60, 1.22, 0.40), Vector3(0.74, 0.85, 0.50), Vector3(0.77, 0.40, 0.51),
+		Vector3(0.74, 0.06, 0.52),
+	]
+	for i in range(pts.size() - 1):
+		_vine_seg(pts[i], pts[i + 1], 0.055 if i < 3 else 0.045, green, "VineSeg%d" % i)
+	# 两个绿色藤箍套在门轴上
+	for zz in [0.50, 0.26]:
+		var ring := MeshInstance3D.new()
+		ring.name = "VineRing"
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.085
+		tm.outer_radius = 0.19
+		tm.rings = 20
+		tm.ring_segments = 8
+		ring.mesh = tm
+		ring.position = Vector3(0.74, 0.02, zz)
+		ring.rotation_degrees = Vector3(90, 0, 0)
+		ring.material_override = _mat(green, 0.85)
+		_vine_root.add_child(ring)
+	# 两片叶子
+	var l1 := _add_box(_vine_root, Vector3(0.26, 0.98, 0.20), Vector3(0.24, 0.03, 0.15), Color(0.44, 0.70, 0.32), false, "VineLeafA")
+	l1.rotation_degrees = Vector3(0, 34, 18)
+	var l2 := _add_box(_vine_root, Vector3(0.66, 1.16, 0.42), Vector3(0.20, 0.03, 0.13), Color(0.44, 0.70, 0.32), false, "VineLeafB")
+	l2.rotation_degrees = Vector3(0, -28, -14)
 	_vine_root.visible = false
+
+func _vine_seg(a: Vector3, b: Vector3, r: float, col: Color, nm: String) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = nm
+	var cm := CylinderMesh.new()
+	cm.top_radius = r
+	cm.bottom_radius = r
+	cm.height = a.distance_to(b)
+	cm.radial_segments = 8
+	mi.mesh = cm
+	mi.position = (a + b) * 0.5
+	mi.quaternion = Quaternion(Vector3.UP, (b - a).normalized())
+	mi.material_override = _mat(col, 0.85)
+	_vine_root.add_child(mi)
+	return mi
 
 # ---------- 道具：土堆 / 压力板 / 出口地毯 ----------
 func _build_props() -> void:
 	_add_box(self, Vector3(SOIL_POS.x, 0.33, SOIL_POS.z), Vector3(0.9, 0.06, 0.9), Color(0.35, 0.25, 0.15), false, "Soil")
-	_add_box(self, Vector3(PLATE_POS.x, 0.33, PLATE_POS.z), Vector3(0.95, 0.06, 0.95), Color(0.95, 0.78, 0.3), false, "Plate")
+	# 压力板 = 深色底框（磨出来的「这里被踩过」的痕迹）+ 可下沉的黄色面板
+	_add_box(self, Vector3(PLATE_POS.x, 0.312, PLATE_POS.z), Vector3(1.1, 0.024, 1.1), Color(0.50, 0.37, 0.17), false, "PlateRim")
+	_plate = _add_box(self, Vector3(PLATE_POS.x, 0.345, PLATE_POS.z), Vector3(0.9, 0.05, 0.9), Color(0.95, 0.78, 0.3), false, "Plate")
+	_plate_home = _plate.position
+	# 插销拔掉后掉在门外地上的样子（初始隐藏）
+	_latch_fallen = _add_box(self, Vector3(-0.52, 0.055, -0.62), Vector3(0.07, 0.11, 0.34), Color(0.45, 0.32, 0.18), false, "LatchFallen")
+	_latch_fallen.rotation_degrees = Vector3(0, 22, 0)
+	_latch_fallen.visible = false
 	_add_box(self, Vector3(5.0, 0.015, 1.6), Vector3(3.2, 0.03, 2.6), Color(0.95, 0.62, 0.4), false, "ExitRug")
 	# 出口标记：一根小旗杆 + 旗面
 	_add_box(self, Vector3(5.0, 0.5, 0.35), Vector3(0.06, 1.0, 0.06), Color(0.45, 0.3, 0.2), false, "FlagPole")
@@ -471,22 +550,77 @@ func _make_label(parent: Node, fsize: int, color: Color = Color(0.22, 0.15, 0.08
 	parent.add_child(l)
 	return l
 
+func _btn_style(bg: Color, border: Color, r: int = 10) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(r)
+	sb.content_margin_left = 14
+	sb.content_margin_right = 14
+	sb.content_margin_top = 6
+	sb.content_margin_bottom = 6
+	return sb
+
+func _make_button(parent: Node, text: String, fs: int, pos: Vector2, sz: Vector2, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.position = pos
+	b.size = sz
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_override("font", _font)
+	b.add_theme_font_size_override("font_size", fs)
+	b.add_theme_color_override("font_color", Color(1.0, 0.94, 0.80))
+	b.add_theme_color_override("font_hover_color", Color(1, 1, 1))
+	b.add_theme_color_override("font_pressed_color", Color(0.90, 0.84, 0.70))
+	b.add_theme_stylebox_override("normal", _btn_style(Color(0.30, 0.21, 0.12, 0.92), Color(0.85, 0.68, 0.40)))
+	b.add_theme_stylebox_override("hover", _btn_style(Color(0.40, 0.28, 0.15, 0.96), Color(1.0, 0.82, 0.50)))
+	b.add_theme_stylebox_override("pressed", _btn_style(Color(0.22, 0.15, 0.08, 0.96), Color(0.85, 0.68, 0.40)))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.pressed.connect(cb)
+	parent.add_child(b)
+	return b
+
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
+	layer.name = "Hud"
 	add_child(layer)
 
 	_hud_status = _make_label(layer, 22)
 	_hud_status.position = Vector2(24, 14)
 	_hud_status.text = ""
 
-	_hud_help = _make_label(layer, 16, Color(0.42, 0.32, 0.2))
-	_hud_help.position = Vector2(24, 50)
-	_hud_help.text = "WASD 移动 · 空格 跳（纸人长按滑翔）· F 互动 · 1/2/3 切换 · R 重置\n视角：长按 Q/E 旋转 · 左键拖动 转/俯仰 · 右键拖动平移 · 滚轮/双指 缩放 · Z/X 俯仰 · C 镜头模式 · V 复位 · M 静音"
+	_hud_help = _make_label(layer, 15, Color(0.42, 0.32, 0.2))
+	_hud_help.position = Vector2(24, 48)
+	_hud_help.text = HELP_COMPACT
 
-	_hud_hint = _make_label(layer, 30)
-	_hud_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hud_hint.position = Vector2(340, 610)
-	_hud_hint.size = Vector2(600, 60)
+	# 底部反馈行：只报「刚才发生了什么」，不报「你该做什么」（几秒后自己淡出）
+	_toast_lbl = _make_label(layer, 24)
+	_toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast_lbl.position = Vector2(190, 634)
+	_toast_lbl.size = Vector2(900, 44)
+
+	# 右下角「提示」按钮 + 提示面板（按 H 或点按钮才展开）
+	_tip_btn = _make_button(layer, "提示  H", 18, Vector2(1140, 648), Vector2(118, 46), toggle_tips)
+	_tip_panel = Panel.new()
+	_tip_panel.position = Vector2(752, 296)
+	_tip_panel.size = Vector2(506, 336)
+	_tip_panel.add_theme_stylebox_override("panel", _btn_style(Color(0.17, 0.12, 0.07, 0.95), Color(0.80, 0.63, 0.38), 16))
+	_tip_panel.visible = false
+	layer.add_child(_tip_panel)
+	var tl := _make_label(_tip_panel, 20, Color(0.95, 0.84, 0.62))
+	tl.text = "提示"
+	tl.position = Vector2(22, 14)
+	_tip_text = _make_label(_tip_panel, 17, Color(0.96, 0.90, 0.79))
+	_tip_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tip_text.position = Vector2(22, 52)
+	_tip_text.size = Vector2(460, 190)
+	_tip_count = _make_label(_tip_panel, 14, Color(0.72, 0.62, 0.46))
+	_tip_count.position = Vector2(22, 252)
+	_tip_more = _make_button(_tip_panel, "再看一条  H", 16, Vector2(304, 274), Vector2(180, 44), unlock_next_tip)
+	var th := _make_label(_tip_panel, 13, Color(0.60, 0.51, 0.38))
+	th.text = "Esc 收起"
+	th.position = Vector2(22, 286)
 
 	_win_layer = CanvasLayer.new()
 	_win_layer.visible = false
@@ -506,6 +640,63 @@ func _build_hud() -> void:
 	wl2.position = Vector2(0, 380)
 	wl2.size = Vector2(1280, 50)
 	wl2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+# ---------- 提示（💡）：按 H / 点按钮展开，一层一条逐步解锁 ----------
+func toggle_tips() -> void:
+	if not tips_open:
+		tips_open = true
+		tips_unlocked = maxi(tips_unlocked, 1)
+		_refresh_tips()
+		return
+	unlock_next_tip()
+
+func unlock_next_tip() -> void:
+	if not tips_open:
+		toggle_tips()
+		return
+	if tips_unlocked < TIP_TOTAL:
+		tips_unlocked += 1
+		_refresh_tips()
+	else:
+		_close_tips()
+
+func _close_tips() -> void:
+	tips_open = false
+	if _tip_panel != null:
+		_tip_panel.visible = false
+
+func _refresh_tips() -> void:
+	if _tip_panel == null:
+		return
+	var layers: Array = _tip_layers()
+	var n: int = clampi(tips_unlocked, 1, layers.size())
+	var lines: Array = []
+	for i in range(n):
+		lines.append("· " + String(layers[i]))
+	_tip_text.text = "\n".join(lines)
+	_tip_count.text = "已看 %d / %d 条" % [n, layers.size()]
+	_tip_more.text = "再看一条  H" if n < layers.size() else "收起  H"
+	_tip_panel.visible = tips_open
+
+## 四层提示：目标 → 观察 → 天性 → 下一步（只有最后一层才说做法）
+func _tip_layers() -> Array:
+	return [
+		"目标：逃出玩具箱——三只都要走到远处那块橙色地毯上。",
+		"观察：这扇门从外面被锁着；门底下有一道缝。箱里还有一撮土、一块黄色的板。",
+		"三只的天性：纸人最薄，钻得过缝；木人能在土里长藤；金属人最重，压得住板。",
+		"下一步：" + _tip_next_step(),
+	]
+
+func _tip_next_step() -> String:
+	if not latch_open and _in_box(chars[1].position):
+		return "切纸人（1）→ 走到右侧小门底下的门缝前 → 按 F 趴下钻出去。"
+	if not latch_open:
+		return "纸人已经出来了：绕到门外侧、门板靠下处有一根小插销 → 靠近按 F 把它拔掉。"
+	if not vine_grown:
+		return "切木人（2）→ 走到门内侧墙根的土堆 → 按 F 长出藤（藤会爬上并缠住门轴）。"
+	if not gate_propped:
+		return "切金属人（3）→ 站上后角那块黄色压力板：门板会翻下来、被藤扣住；三只再一起走出去。"
+	return "门已经开了：三只都走出箱子 → 走上远处的橙色地毯。"
 
 # ---------- 输入 ----------
 func _unhandled_input(event: InputEvent) -> void:
@@ -527,6 +718,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_M:
 				audio.toggle_mute()
 				_update_hud()
+			KEY_H:
+				toggle_tips()
+			KEY_F1:
+				help_open = not help_open
+				_update_hud()
+			KEY_ESCAPE:
+				if tips_open:
+					_close_tips()
 
 # ---------- 角色切换 ----------
 func set_active(k: int, force: bool = false) -> void:
@@ -550,9 +749,18 @@ func set_active(k: int, force: bool = false) -> void:
 	_update_hud()
 
 # ---------- 每帧 ----------
-func _process(_delta: float) -> void:
-	if not won:
+func _process(delta: float) -> void:
+	_rattle_cd = maxf(0.0, _rattle_cd - delta)
+	_light_cd = maxf(0.0, _light_cd - delta)
+	if _toast_left > 0.0:
+		_toast_left -= delta
+		if _toast_lbl != null:
+			_toast_lbl.modulate.a = 1.0 if _toast_left > 0.45 else clampf(_toast_left / 0.45, 0.0, 1.0)
+	elif _toast_lbl != null and _toast_lbl.text != "":
+		_toast_lbl.text = ""
+	if not won and not busy:
 		_check_plate()
+	if not won:
 		_check_win()
 	# 把相机朝向喂给三只角色（WASD 变成「相机相对」的移动方向）；跟随镜头要知道跟谁
 	var cy: float = cam_rig.yaw_rad() if cam_rig != null else 0.0
@@ -565,20 +773,101 @@ func _process(_delta: float) -> void:
 func _in_box(p: Vector3) -> bool:
 	return p.x > BOX_X0 - 0.05 and p.x < BOX_X1 + 0.05 and p.z > BOX_Z0 - 0.05 and p.z < BOX_Z1 + 0.05 and p.y < 2.4
 
-func _check_plate() -> void:
-	if plate_pressed:
-		return
+func _metal_on_plate() -> bool:
 	var m = chars.get(3)
 	if m == null:
+		return false
+	return absf(m.position.x - PLATE_POS.x) < 0.55 and absf(m.position.z - PLATE_POS.z) < 0.55 and m.position.y < 0.9
+
+func _check_plate() -> void:
+	var on: bool = _metal_on_plate()
+	# 错误反馈：纸人/木人站上去，板只沉一点点
+	for k in [1, 2]:
+		var lc = chars.get(k)
+		if lc == null:
+			continue
+		var onp: bool = absf(lc.position.x - PLATE_POS.x) < 0.55 and absf(lc.position.z - PLATE_POS.z) < 0.55 and lc.position.y < 0.9
+		if onp and not bool(_light_prev.get(k, false)) and _light_cd <= 0.0:
+			_light_cd = 2.0
+			audio.play("plate", 1.35, -12.0)
+			_dip_plate()
+			_toast("%s太轻了——压力板只沉了一点点" % ("纸人" if k == 1 else "木人"), 2.2)
+		_light_prev[k] = onp
+	if on != plate_pressed:
+		plate_pressed = on
+		_set_plate_sunk(on)
+	if on:
+		if not latch_open:
+			_gate_rattle()
+			return
+		if not gate_open:
+			_open_gate()
+	elif gate_open and not gate_propped:
+		_close_gate()
+
+func _set_plate_sunk(on: bool) -> void:
+	if _plate == null:
 		return
-	if absf(m.position.x - PLATE_POS.x) < 0.55 and absf(m.position.z - PLATE_POS.z) < 0.55 and m.position.y < 0.9:
-		plate_pressed = true
-		gate_open = true
-		audio.play("plate", 1.0, -2.0)
-		get_tree().create_timer(0.22).timeout.connect(_on_gate_thud)
-		_tween = create_tween()
-		_tween.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-		_tween.tween_property(_hinge, "rotation:z", deg_to_rad(-95.0), 0.9)
+	var t := create_tween()
+	t.set_trans(Tween.TRANS_SINE)
+	t.tween_property(_plate, "position:y", _plate_home.y - (0.035 if on else 0.0), 0.16)
+
+func _dip_plate() -> void:
+	if _plate == null:
+		return
+	var t := create_tween()
+	t.set_trans(Tween.TRANS_SINE)
+	t.tween_property(_plate, "position:y", _plate_home.y - 0.012, 0.08)
+	t.tween_property(_plate, "position:y", _plate_home.y, 0.14)
+
+func _gate_to(deg: float, dur: float) -> void:
+	if _gate_tweak != null and _gate_tweak.is_valid():
+		_gate_tweak.kill()
+	_gate_tweak = create_tween()
+	_gate_tweak.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	_gate_tweak.tween_property(_hinge, "rotation:z", deg_to_rad(deg), dur)
+
+func _open_gate() -> void:
+	if gate_open:
+		return
+	gate_open = true
+	audio.play("plate", 1.0, -2.0)
+	get_tree().create_timer(0.2).timeout.connect(_on_gate_thud)
+	_gate_to(GATE_OPEN_DEG, 0.75)
+	if vine_grown and not gate_propped:
+		gate_propped = true
+		_toast("藤蔓缠住了门轴——门板落下去就不再弹回", 2.6)
+
+func _close_gate() -> void:
+	if not gate_open:
+		return
+	gate_open = false
+	audio.play("gate", 1.0, 0.0)
+	_gate_to(0.0, 0.3)
+	_toast("一松脚，门板就弹回去了", 2.2)
+
+func _gate_rattle() -> void:
+	if gate_open or _rattle_cd > 0.0:
+		return
+	if _gate_tweak != null and _gate_tweak.is_valid():
+		return
+	_rattle_cd = 1.8
+	audio.play("gate", 0.75, -10.0)
+	_gate_tweak = create_tween()
+	_gate_tweak.tween_property(_hinge, "rotation:z", deg_to_rad(-7.0), 0.08)
+	_gate_tweak.tween_property(_hinge, "rotation:z", 0.0, 0.12)
+	if not _latch_warned:
+		_latch_warned = true
+		_toast("门板只颤了一下——像是从门外被什么卡住了", 2.6)
+
+## 屏幕底部的一条反馈（几秒后淡出）。只描述现象，不说解法。
+func _toast(text: String, secs: float = 2.2) -> void:
+	last_toast = text
+	if _toast_lbl == null:
+		return
+	_toast_lbl.text = text
+	_toast_lbl.modulate.a = 1.0
+	_toast_left = secs
 
 func _check_win() -> void:
 	if won or busy:
@@ -596,16 +885,31 @@ func _check_win() -> void:
 		c.velocity = Vector3.ZERO
 	_win_layer.visible = true
 
-# ---------- 互动 ----------
+# ---------- 互动（F） ----------
 func try_interact() -> void:
 	if won or busy:
 		return
 	var c = chars[active_kind]
 	match active_kind:
 		1:
-			_try_crawl(c)
+			_try_paper(c)
 		2:
 			_try_wood(c)
+		3:
+			_try_metal(c)
+
+func _try_paper(c) -> void:
+	if _in_box(c.position):
+		var pxz := Vector2(c.position.x, c.position.z)
+		if pxz.distance_to(GAP_ANCHOR) <= 1.5:
+			if gate_open:
+				_toast("门已经开着，直接走出去就行", 2.0)
+			else:
+				_try_crawl(c)
+		return
+	# 箱外：门板外侧的小插销
+	if not latch_open and Vector2(c.position.x, c.position.z).distance_to(LATCH_ANCHOR) <= 1.05:
+		_pull_latch(c)
 
 ## 纸人溜缝：走到右侧小门底下 → 趴下（模型前倾 78° 贴地）→ 从门缝匍匐爬出去 → 站起。
 func _try_crawl(c) -> void:
@@ -656,12 +960,60 @@ func _on_crawl_done(c) -> void:
 func _try_wood(c) -> void:
 	if not _in_box(c.position):
 		return
-	if not vine_grown:
-		if Vector2(c.position.x, c.position.z).distance_to(Vector2(SOIL_POS.x, SOIL_POS.z)) <= 1.35:
-			_grow_vine()
+	var pxz := Vector2(c.position.x, c.position.z)
+	if not vine_grown and pxz.distance_to(Vector2(SOIL_POS.x, SOIL_POS.z)) <= 1.35:
+		_grow_vine()
 		return
-	if Vector2(c.position.x, c.position.z).distance_to(Vector2(VINE_POS.x, VINE_POS.z)) <= 1.35:
-		_climb_wood(c)
+	if not gate_open and pxz.distance_to(GAP_ANCHOR) <= 1.5:
+		_knock(c, "木人太厚了，钻不进这道门缝")
+
+func _try_metal(c) -> void:
+	if _in_box(c.position) and not gate_open:
+		if Vector2(c.position.x, c.position.z).distance_to(GAP_ANCHOR) <= 1.5:
+			_knock(c, "金属人太厚，塞不进这道门缝")
+
+## 撞一下门板弹回来（错误反馈：这只钻不过去）
+func _knock(c, msg: String) -> void:
+	if busy:
+		return
+	busy = true
+	c.frozen = true
+	c.velocity = Vector3.ZERO
+	audio.play("land", float(AudioScript.CHAR_PITCH.get(c.kind, 1.0)), -4.0)
+	_toast(msg, 2.0)
+	var from: Vector3 = c.position
+	var to: Vector3 = from + Vector3(-0.22, 0.0, 0.0)
+	_tween = create_tween()
+	_tween.tween_property(c, "position", to, 0.09).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_tween.tween_property(c, "position", from, 0.16).set_trans(Tween.TRANS_SINE)
+	_tween.finished.connect(_on_action_done.bind(c))
+
+## 纸人在箱外：把门板外侧的小插销拔掉（门的第一把锁）
+func _pull_latch(c) -> void:
+	if busy:
+		return
+	busy = true
+	c.frozen = true
+	c.velocity = Vector3.ZERO
+	c.facing = -PI * 0.5
+	audio.play("gate", 1.3, -8.0)
+	_tween = create_tween()
+	_tween.tween_interval(0.12)
+	_tween.tween_property(_latch, "position:z", _latch_home.z - 0.36, 0.26).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	_tween.tween_callback(_on_latch_out)
+	_tween.tween_interval(0.35)
+	_tween.finished.connect(_on_latch_done.bind(c))
+
+func _on_latch_out() -> void:
+	_latch.visible = false
+	if _latch_fallen != null:
+		_latch_fallen.visible = true
+	audio.play("plate", 1.2, -10.0)
+
+func _on_latch_done(c) -> void:
+	latch_open = true
+	_toast("插销拔掉了——门板不再被门框卡着", 2.6)
+	_on_action_done(c)
 
 func _grow_vine() -> void:
 	vine_grown = true
@@ -671,15 +1023,10 @@ func _grow_vine() -> void:
 	_tween = create_tween()
 	_tween.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 	_tween.tween_property(_vine_root, "scale", Vector3.ONE, 0.7)
-
-func _climb_wood(c) -> void:
-	busy = true
-	c.frozen = true
-	audio.play("climb", 1.0, -3.0)
-	_tween = create_tween()
-	_tween.tween_property(c, "position", WOOD_CLIMB_TOP, 0.9).set_trans(Tween.TRANS_SINE)
-	_tween.tween_property(c, "position", WOOD_OUT_POS, 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	_tween.finished.connect(_on_action_done.bind(c))
+	_toast("藤顺着门框爬上去，缠住了门轴", 2.4)
+	if gate_open and not gate_propped:
+		gate_propped = true
+		_toast("藤蔓缠住了门轴——门板落下去就不再弹回", 2.6)
 
 func _on_action_done(c) -> void:
 	c.frozen = false
@@ -714,6 +1061,29 @@ func reset_room() -> void:
 	_vine_root.scale = Vector3.ONE
 	plate_pressed = false
 	gate_open = false
+	latch_open = false
+	gate_propped = false
+	_rattle_cd = 0.0
+	_latch_warned = false
+	_light_cd = 0.0
+	_light_prev = {1: false, 2: false}
+	last_toast = ""
+	_toast_left = 0.0
+	if _toast_lbl != null:
+		_toast_lbl.text = ""
+		_toast_lbl.modulate.a = 1.0
+	if _latch != null:
+		_latch.visible = true
+		_latch.position = _latch_home
+	if _latch_fallen != null:
+		_latch_fallen.visible = false
+	if _plate != null:
+		_plate.position = _plate_home
+	if _gate_tweak != null and _gate_tweak.is_valid():
+		_gate_tweak.kill()
+	tips_unlocked = 0
+	if tips_open:
+		_close_tips()
 	if _hinge != null:
 		_hinge.rotation = Vector3.ZERO
 	for key in chars:
@@ -734,38 +1104,7 @@ func _update_hud() -> void:
 		return
 	var nm: String = String(CHAR_DEFS[active_kind]["name"])
 	_hud_status.text = "当前：%s      1 纸人 · 2 木人 · 3 金属人" % nm + ("      ·  跟随镜头" if cam_rig != null and cam_rig.mode == CameraRig.MODE_FOLLOW else "") + ("      ·  静音" if audio != null and audio.muted else "")
-	var hint := ""
-	if not won and not busy:
-		var c = chars[active_kind]
-		var pxz := Vector2(c.position.x, c.position.z)
-		match active_kind:
-			1:
-				if _in_box(c.position):
-					if pxz.distance_to(GAP_ANCHOR) <= 1.5:
-						hint = "F：趴下钻缝（从门底下的缝爬出去）"
-					else:
-						hint = "纸人：右侧小门底下有条门缝，趴下就能钻过去"
-				else:
-					hint = "纸人出来了！空中长按空格 = 滑翔"
-			2:
-				if _in_box(c.position):
-					if not vine_grown:
-						if pxz.distance_to(Vector2(SOIL_POS.x, SOIL_POS.z)) <= 1.35:
-							hint = "F：生长（在土里长出藤梯）"
-						else:
-							hint = "木人：箱底后角有撮土，去那儿"
-					else:
-						if pxz.distance_to(Vector2(VINE_POS.x, VINE_POS.z)) <= 1.35:
-							hint = "F：攀藤出箱"
-						else:
-							hint = "藤梯长好了，走到右侧藤下"
-			3:
-				if _in_box(c.position):
-					if not plate_pressed:
-						if pxz.distance_to(Vector2(PLATE_POS.x, PLATE_POS.z)) <= 1.6:
-							hint = "站上压力板（金属人够重）"
-						else:
-							hint = "金属人：太重爬不了藤——找箱里的压力板"
-					else:
-						hint = "右侧小门打开了 → 走出箱子"
-	_hud_hint.text = hint
+	if _hud_help != null:
+		_hud_help.text = HELP_FULL if help_open else HELP_COMPACT
+	if tips_open:
+		_refresh_tips()

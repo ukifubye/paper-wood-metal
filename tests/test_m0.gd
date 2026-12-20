@@ -176,32 +176,95 @@ func _run() -> void:
 	_ok(not main._in_box(paper.position), "纸人已不在箱内")
 	_ok(not paper.scripted_pose and absf(paper.model.rotation.x) < 0.01, "爬出后站起（姿势复位）")
 
-	# 4. 木人：生长 + 攀藤
+	# 3.5 错误反馈：木人在门缝前撞门（钻不过去）/ 纸人站压力板太轻
 	main.set_active(2)
 	var wood = main.chars[2]
-	wood.position = Vector3(-2.0, 0.3, -1.9)
+	wood.position = Vector3(-1.2, 0.3, -0.2)
 	await process_frame
 	main.try_interact()
-	_ok(main.vine_grown, "木人在土里长出藤梯")
 	await process_frame
-	wood.position = Vector3(-1.36, 0.3, 0.95)
-	await process_frame
-	main.try_interact()
+	_ok(main.busy and not main.vine_grown, "木人在门缝前按 F → 撞门（不是长藤）")
+	_ok(main.last_toast.find("太厚") >= 0, "错误反馈：木人钻不过去「%s」" % main.last_toast)
 	await _wait_idle(main)
-	_ok(wood.position.x > -0.7 and wood.position.y < 0.5, "木人攀藤出箱 (x=%.2f, y=%.2f)" % [wood.position.x, wood.position.y])
+	wood.position = Vector3(-3.2, 0.3, -1.9)
+	main.set_active(1)
+	paper.position = Vector3(-4.3, 0.3, -1.95)
+	for i in 4:
+		await process_frame
+	_ok(main.last_toast.find("太轻") >= 0, "错误反馈：纸人站压力板太轻「%s」" % main.last_toast)
+	_ok(not main.plate_pressed and not main.gate_open, "轻的压不动压力板")
+	paper.position = Vector3(-0.1, 0.0, -0.5)
 
-	# 5. 金属人：压力板 → 前门打开
+	# 4. 金属人先踩压力板（插销还没拔）→ 门只颤一下，打不开
 	main.set_active(3)
 	var metal = main.chars[3]
 	metal.position = Vector3(-4.3, 0.3, -1.95)
 	await process_frame
 	await process_frame
 	_ok(main.plate_pressed, "金属人压住压力板")
-	_ok(main.gate_open, "右侧小门已打开")
-	await create_timer(1.2).timeout
-	_ok(absf(main._hinge.rotation.z - deg_to_rad(-95.0)) < 0.05, "门板已翻成斜坡 (rotZ=%.2f)" % rad_to_deg(main._hinge.rotation.z))
+	_ok(not main.gate_open, "插销没拔 → 门开不了")
+	_ok(main.last_toast.find("颤") >= 0, "反馈：门板被门外卡住「%s」" % main.last_toast)
+	metal.position = Vector3(-3.2, 0.3, -1.0)
+	for i in 4:
+		await process_frame
+	_ok(not main.plate_pressed, "金属人离开 → 压力板弹起")
 
-	# 6. 三只进退出区 → 通关
+	# 5. 纸人在箱外拔插销（门的第一把锁）
+	main.set_active(1)
+	paper.position = Vector3(-0.46, 0.0, -0.80)
+	await process_frame
+	main.try_interact()
+	_ok(main.busy, "纸人在门外的插销前按 F")
+	await _wait_idle(main)
+	_ok(main.latch_open, "插销已拔掉")
+	_ok(not main._latch.visible and main._latch_fallen.visible, "插销掉在门外地上")
+
+	# 6. 金属人踩板 → 门板翻下成坡；一松脚 → 弹回（第二把锁：重量要「一直在」）
+	main.set_active(3)
+	metal.position = Vector3(-4.3, 0.3, -1.95)
+	await process_frame
+	await create_timer(1.1).timeout
+	_ok(main.gate_open, "拔了插销 → 金属人踩板，门板翻下")
+	_ok(absf(main._hinge.rotation.z - deg_to_rad(-95.0)) < 0.06, "门板已翻成斜坡 (rotZ=%.0f)" % rad_to_deg(main._hinge.rotation.z))
+	_ok(not main.gate_propped, "还没长藤 → 门没被撑住")
+	metal.position = Vector3(-3.2, 0.3, -1.0)
+	await process_frame
+	await create_timer(0.55).timeout
+	_ok(not main.gate_open and absf(main._hinge.rotation.z) < 0.05, "金属人一松脚 → 门板弹回 (rotZ=%.1f)" % rad_to_deg(main._hinge.rotation.z))
+	_ok(main.last_toast.find("弹") >= 0, "反馈：门弹回去了「%s」" % main.last_toast)
+
+	# 7. 木人在门内侧土堆长藤 → 藤缠住门轴 → 再踩板就不弹回了（第三把锁）
+	main.set_active(2)
+	wood.position = Vector3(-1.62, 0.3, -1.72)
+	await process_frame
+	main.try_interact()
+	_ok(main.vine_grown, "木人在门内侧土堆长出藤")
+	_ok(main.get_node("Vine").get_child_count() >= 8, "藤有茎 + 两个箍（%d 段）" % main.get_node("Vine").get_child_count())
+	main.set_active(3)
+	metal.position = Vector3(-4.3, 0.3, -1.95)
+	await process_frame
+	await process_frame
+	_ok(main.gate_open and main.gate_propped, "金属人再踩板 → 门翻下并被藤扣住")
+	metal.position = Vector3(-3.2, 0.3, -1.0)
+	await process_frame
+	await create_timer(0.6).timeout
+	_ok(main.gate_open and absf(main._hinge.rotation.z - deg_to_rad(-95.0)) < 0.06, "金属人松脚也不再弹回（藤撑住了门轴）")
+
+	# 8. 提示按钮：H 逐层展开 / 计数 / 第四层跟着进度
+	main.toggle_tips()
+	_ok(main.tips_open and main.tips_unlocked == 1 and main._tip_panel.visible, "H → 提示面板打开（第 1 层：目标）")
+	_ok(main._tip_text.text.find("目标") >= 0 and main._tip_count.text.find("1 / 4") >= 0, "第 1 层只给目标「%s」" % main._tip_count.text)
+	main.toggle_tips()
+	_ok(main.tips_unlocked == 2 and main._tip_text.text.find("观察") >= 0, "再按 → 第 2 层：观察")
+	main.toggle_tips()
+	main.toggle_tips()
+	_ok(main.tips_unlocked == 4 and main._tip_text.text.find("下一步") >= 0, "第 3、4 层：天性 + 下一步")
+	_ok(main._tip_next_step().find("门已经开了") >= 0, "第 4 层跟着进度说话「%s」" % main._tip_next_step())
+	_ok(main._tip_more.text.find("收起") >= 0, "四层看完 → 按钮变「收起」")
+	main.toggle_tips()
+	_ok(not main.tips_open and not main._tip_panel.visible, "再按 → 收起面板")
+
+	# 9. 三只进退出区 → 通关
 	paper.position = Vector3(4.4, 0.0, 1.4)
 	wood.position = Vector3(5.0, 0.0, 1.4)
 	metal.position = Vector3(5.6, 0.0, 1.4)
@@ -209,10 +272,12 @@ func _run() -> void:
 	await process_frame
 	_ok(main.won, "三只进退出区 → 通关")
 
-	# 7. 重置
+	# 10. 重置
 	main.reset_room()
 	await process_frame
-	_ok(not main.won and not main.vine_grown and not main.plate_pressed and not main.gate_open, "R 重置全部状态")
+	_ok(not main.won and not main.vine_grown and not main.plate_pressed and not main.gate_open and not main.latch_open and not main.gate_propped, "R 重置全部状态")
+	_ok(main._latch.visible and not main._latch_fallen.visible and main._latch.position.is_equal_approx(main._latch_home), "R 重置：插销回到门上")
+	_ok(main.tips_unlocked == 0 and not main.tips_open, "R 重置：提示回到未看")
 	_ok(main.active_kind == 1, "重置后回到纸人")
 	_ok(not main.chars[1].active == false, "纸人重新可操控")
 

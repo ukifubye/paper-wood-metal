@@ -18,6 +18,8 @@ func _run() -> void:
 	root.add_child(main)
 	for i in 6:
 		await process_frame
+	main.latch_open = true      # 关卡规则：门要先拔插销、再被藤撑住才常开
+	main._grow_vine()
 	main.set_active(3, true)
 	main.chars[3].position = Vector3(-4.3, 0.3, -1.95)
 	for i in 6:
