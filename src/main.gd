@@ -1268,11 +1268,58 @@ func _build_desk() -> void:
 
 	# —— 椅子（出口）：座面 x −0.4..2.2, z 3.0..5.4, 顶面 y = −1.0 ——
 	_add_box(_lvl, Vector3(0.9, -1.15, 8.4), Vector3(2.6, 0.3, 3.0), Color(0.85, 0.56, 0.40), true, "ChairSeat")
-	_add_box(_lvl, Vector3(0.9, -0.45, 10.05), Vector3(2.6, 1.2, 0.2), Color(0.78, 0.50, 0.34), true, "ChairBack")
-	_add_box(_lvl, Vector3(-0.05, -2.0, 7.25), Vector3(0.22, 1.4, 0.22), Color(0.6, 0.4, 0.28), false, "ChairLegL")
-	_add_box(_lvl, Vector3(1.85, -2.0, 7.25), Vector3(0.22, 1.4, 0.22), Color(0.6, 0.4, 0.28), false, "ChairLegR")
-	_add_box(_lvl, Vector3(-0.05, -2.0, 9.6), Vector3(0.22, 1.4, 0.22), Color(0.6, 0.4, 0.28), false, "ChairLegBL")
-	_add_box(_lvl, Vector3(1.85, -2.0, 9.6), Vector3(0.22, 1.4, 0.22), Color(0.6, 0.4, 0.28), false, "ChairLegBR")
+	# —— 目的地的标识（和第一关出口同款语言：橙垫子 + 奶白条纹 + 一面小旗）——
+	_add_box(_lvl, Vector3(0.9, -0.985, 8.05), Vector3(2.3, 0.05, 1.6), Color(0.92, 0.42, 0.26), false, "ChairCushion")
+	# 奶白边框（着陆垫的读法）
+	var cream := Color(0.98, 0.88, 0.72)
+	_add_box(_lvl, Vector3(0.9, -0.952, 7.30), Vector3(2.3, 0.016, 0.10), cream, false, "CushionEdgeF")
+	_add_box(_lvl, Vector3(0.9, -0.952, 8.80), Vector3(2.3, 0.016, 0.10), cream, false, "CushionEdgeB")
+	_add_box(_lvl, Vector3(-0.20, -0.952, 8.05), Vector3(0.10, 0.016, 1.6), cream, false, "CushionEdgeL")
+	_add_box(_lvl, Vector3(2.00, -0.952, 8.05), Vector3(0.10, 0.016, 1.6), cream, false, "CushionEdgeR")
+	# 中心靶心（奶白圆环 + 橙色圆心）
+	for ring in [[0.52, cream], [0.34, Color(0.92, 0.42, 0.26)]]:
+		var disc := MeshInstance3D.new()
+		disc.name = "CushionDisc"
+		var dm := CylinderMesh.new()
+		dm.top_radius = float(ring[0])
+		dm.bottom_radius = float(ring[0])
+		dm.height = 0.014
+		dm.radial_segments = 20
+		disc.mesh = dm
+		disc.position = Vector3(0.9, -0.951, 8.05)
+		disc.material_override = _mat(ring[1], 0.9)
+		disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_lvl.add_child(disc)
+	# 一面小旗（木杆 + 橙红旗面，迎风飘）
+	_add_box(_lvl, Vector3(1.95, -0.60, 7.45), Vector3(0.08, 0.76, 0.08), Color(0.45, 0.30, 0.20), false, "ChairFlagPole")
+	var flag_pivot := Node3D.new()
+	flag_pivot.name = "ChairFlagPivot"
+	flag_pivot.position = Vector3(1.95, -0.30, 7.45)
+	_lvl.add_child(flag_pivot)
+	_add_box(flag_pivot, Vector3(0.30, 0.0, 0.0), Vector3(0.62, 0.38, 0.05), Color(0.95, 0.40, 0.28), false, "ChairFlag")
+	var flag_tw := flag_pivot.create_tween().set_loops(0)
+	flag_tw.set_trans(Tween.TRANS_SINE)
+	flag_tw.tween_property(flag_pivot, "rotation:y", deg_to_rad(18.0), 0.85)
+	flag_tw.tween_property(flag_pivot, "rotation:y", deg_to_rad(-14.0), 0.95)
+	flag_tw.tween_property(flag_pivot, "rotation:y", 0.0, 0.85)
+	# 坐垫上一点暖光（远处也好认）：呼吸
+	var cglow := _quad(_lvl, Vector3(0.9, -0.95, 8.05), Vector2(2.8, 2.1), Vector3(-90, 0, 0), "tex_soft_dot", true, 0.30, "ChairGlow")
+	var gmat: StandardMaterial3D = cglow.material_override
+	var glow_tw := cglow.create_tween().set_loops(0)
+	glow_tw.set_trans(Tween.TRANS_SINE)
+	glow_tw.tween_property(gmat, "albedo_color", Color(1.0, 0.86, 0.66, 0.52), 1.3)
+	glow_tw.tween_property(gmat, "albedo_color", Color(0.95, 0.78, 0.52, 0.22), 1.3)
+	# 光柱（两片交叉加色面片）：从书桌那头一眼就能看到"那儿是终点"
+	var beam_c := Vector3(0.9, 0.20, 8.05)
+	var beam_a := _quad(_lvl, beam_c, Vector2(2.0, 2.6), Vector3(0, 0, 0), "tex_beam", true, 0.26, "ChairBeamA")
+	var beam_b := _quad(_lvl, beam_c, Vector2(2.0, 2.6), Vector3(0, 90, 0), "tex_beam", true, 0.26, "ChairBeamB")
+	for bmn in [beam_a, beam_b]:
+		var bmat: StandardMaterial3D = bmn.material_override
+		var btw: Tween = bmn.create_tween()
+		btw.set_loops(0)
+		btw.set_trans(Tween.TRANS_SINE)
+		btw.tween_property(bmat, "albedo_color", Color(1.0, 0.88, 0.70, 0.40), 1.6)
+		btw.tween_property(bmat, "albedo_color", Color(0.95, 0.80, 0.58, 0.18), 1.6)
 
 	# —— 抽屉：桌裙上一块面板 + 顶边一道黑缝；纸人钻进去从里面顶开 ——
 	_drawer = Node3D.new()

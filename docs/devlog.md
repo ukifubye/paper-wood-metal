@@ -271,3 +271,18 @@
 
 **测试**：test_l2 60 → **64 项**（出生在搁板 y=1.6 / 搁板+玩具箱+小垫子存在 / 纸人碰盆栽没反应 / 木人长藤 / 纸人抓不住藤 / 木人顺藤滑+摆角 / 落地姿势复原 / 金属人断电后顺藤滑）；test_m0 78 项、test_input 仍过；字体子集重跑（803 字）
 **截图**：`capture_l2.gd` 改（`l2_5a_vineslide.png` 替代 ropeslide）
+
+## 2026-12-20 · 阶段 14：第二关目的地的标识（橙坐垫 + 靶心 + 小旗 + 光柱）
+
+用户反馈：第二关椅子当目的地却没有任何标记（第一关有面小旗子），要有明显的标识设计。
+
+**做法**（语言与第一关一致：橙色 + 奶白 + 一面小旗；再加一点"着陆点"的读法）：
+- 椅面上铺**橙红坐垫** `ChairCushion`（2.3×0.05×1.6，Color(0.92,0.42,0.26)——比原来的椅面棕更红更跳）
+- **奶白边框** 4 条（`CushionEdgeF/B/L/R`）+ 中心**靶心**（两个 `CushionDisc` 圆柱：奶白圆环 r=0.52 + 橙圆心 r=0.34）
+- **小旗** `ChairFlagPole` + `ChairFlagPivot/ChairFlag`（0.62×0.38 橙红旗面）：`rotation:y` ±18°/−14° 循环 → 迎风飘，远处也动
+- **呼吸光斑** `ChairGlow`（加色 soft_dot，alpha 0.22↔0.52）+ **两片交叉光柱** `ChairBeamA/B`（tex_beam 加色面片，2.0×2.6，alpha 0.18↔0.40）→ 从书桌那头一眼看到"那儿是终点"
+- 所有 tween 用 `节点.create_tween()`（跟着节点生死，切关卡不报"target freed"）
+
+**踩的坑**：写 `var btw := bmn.create_tween().set_loops(0)`（`bmn` 来自 `for bmn in [a,b]` 是 Variant）→ GDScript `Parse Error: Cannot infer the type of "btw"` → **脚本编译失败，capture/test 直接卡住**（进程不退出，看起来像"卡死"）。修法：`var btw: Tween = bmn.create_tween()` 再单独 `btw.set_loops(0)`。以后用循环变量调 tween 一律显式标类型。
+
+**截图**：`screenshots/s14_chair_marker.png`（上＝书桌那头远看；下＝椅子近景：坐垫+边框+靶心+小旗+光柱）；已挂到本小节（scripts/notion_devlog_images.py 新增 MAPPING 一行）
