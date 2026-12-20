@@ -5,7 +5,7 @@ extends CanvasLayer
 ##   · 左上：角色切换 —— Paper / Wood / Metal（图标：折角纸片 / 年轮圆片 / 六角螺母）
 ##   · 左下：浮动摇杆（左半屏按下处＝圆心）→ InputState.move（等价 WASD，相机相对）
 ##   · 右下：两个圆键，一上一下 ——
-##        上：互动（随情境亮起并显示动作名「拔掉插销」；没得做就变灰不可点）
+##        上：互动（走到能互动的东西旁会亮起；没得做就变灰不可点）——文案固定「互动」，不提示能做什么
 ##        下：跳（点一下跳；按住不放，或点一下再按住，都能让纸人滑翔）
 ##   · 右上：镜头（全局/跟随）· 复位 · 提示 · ☰ 菜单
 ##   · 竖屏 → 整屏「请把手机横过来」；提示面板 / 菜单 / 通关时自动收起按钮
@@ -27,7 +27,7 @@ var _chip_active := 0
 var _stick_zone: Control
 var _jump_btn: Button
 var _act_btn: Button
-var _act_text := "\u0000"
+var _act_ready := true      # 初值 true：_build() 末尾 _set_act(false) 才会真的落到按钮上
 var _cam_btn: Button
 var _cam_mode_shown := -1
 
@@ -332,7 +332,7 @@ func _build() -> void:
 	_act_btn.custom_minimum_size = Vector2(96, 96)
 	_act_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_act_btn.add_theme_font_override("font", _font())
-	_act_btn.add_theme_font_size_override("font_size", 17)
+	_act_btn.add_theme_font_size_override("font_size", 20)
 	_act_btn.add_theme_color_override("font_color", Color(0.20, 0.11, 0.04))
 	_act_btn.add_theme_color_override("font_hover_color", Color(0.20, 0.11, 0.04))
 	_act_btn.add_theme_color_override("font_pressed_color", Color(0.20, 0.11, 0.04))
@@ -379,7 +379,7 @@ func _build() -> void:
 	jsub.offset_bottom = -14.0
 	_jump_btn.add_child(jsub)
 
-	_set_act("")
+	_set_act(false)
 
 func _chip_style(on: bool) -> StyleBoxFlat:
 	if on:
@@ -436,8 +436,8 @@ func _process(_dt: float) -> void:
 		_ui.visible = not hide_ui
 		if hide_ui:
 			_reset_inputs()
-	# 互动键：有动作 → 亮 + 动作名；没动作 → 灰不可点
-	_set_act(main.context_action())
+	# 互动键：有动作 → 亮；没动作 → 灰不可点。（只亮/灰，不写动作名：不剥夺探索）
+	_set_act(main.context_action() != "")
 	# 当前角色高亮
 	var k: int = int(main.active_kind)
 	if k != _chip_active:
@@ -454,19 +454,14 @@ func _process(_dt: float) -> void:
 		_cam_mode_shown = m
 		_cam_btn.text = "镜头 跟随" if m == 1 else "镜头 全局"
 
-func _set_act(label: String) -> void:
-	if label == _act_text:
+func _set_act(ready: bool) -> void:
+	if ready == _act_ready:
 		return
-	_act_text = label
+	_act_ready = ready
 	if _act_btn == null:
 		return
-	if label == "":
-		_act_btn.disabled = true
-		_act_btn.text = "互动"
-	else:
-		_act_btn.disabled = false
-		_act_btn.text = "互动\n" + label
-		_act_btn.add_theme_font_size_override("font_size", 16 if label.length() <= 4 else 14)
+	_act_btn.disabled = not ready
+	_act_btn.text = "互动"
 
 func _reset_inputs() -> void:
 	InputState.reset()

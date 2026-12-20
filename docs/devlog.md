@@ -317,3 +317,12 @@
 - 截图：`screenshots/touch_1_start.png`、`touch_2_act.png`、`touch_3_desk_act.png`、`touch_5_stick.png`、`touch_4_portrait.png`，拼图 `s15_touch_sheet.png`（已挂 Notion）；`tests/capture_touch.gd`（`--resolution 1000x460`）。
 - 字体子集重跑：858 字。
 - 坑：① `camera_rig._unhandled_input` 对 ScreenTouch 调 `set_input_as_handled()` → 父节点的 `_unhandled_input` 收不到，触屏的「点屏幕下一关」要写在 `main._input`。② 通关遮罩 `ColorRect` 默认 `mouse_filter=STOP` 会吃掉点击 → 置 IGNORE。③ `for bm in [...]` 的 Variant 循环变量上链式 `.create_tween().set_loops(0)` 会 `Parse Error: Cannot infer type`（详见阶段 14）。
+
+## 2026-12-20 · 阶段 15 补记：互动按钮文案固定「互动」
+
+用户反馈：按钮上跟着场景写「互动 钻门缝 / 让藤长出来」等于替玩家做题，还是剥夺探索乐趣 → **文案永远就是「互动」两个字，只保留亮/灰**。
+
+- `src/touch_hud.gd`：`_set_act(ready: bool)`（不再接收 label）→ `disabled = not ready`、`text = "互动"`；`_process` 传 `main.context_action() != ""`。`context_action()` 保留，但只用来判「此刻有没有得互动」。
+- 顺手修：`_act_ready` 初值应为 `true`，否则 `_build()` 末尾第一次 `_set_act(false)` 会被「状态没变」的早退跳过 → 按钮开局没置灰。
+- 测试：`test_touch` 49 → **51 项**（新增/改写断言：文案恒为「互动」、亮/灰随情境）；`test_m0` 78/78、`test_l2` 64/64、`test_input` PASS。
+- 截图：`s15b_touch_sheet.png`（开局灰 / 第一关门缝前亮 / 第二关盆栽旁亮 / 摇杆按住）——已挂 Notion。

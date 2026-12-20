@@ -110,8 +110,9 @@ func _run() -> void:
 	main.chars[1].position = Vector3(main.GAP_ANCHOR.x - 0.3, 0.30, main.GAP_ANCHOR.y)
 	main.chars[1].velocity = Vector3.ZERO
 	await _frames(3)
-	_ok(main.context_action() == "钻门缝", "第一关纸人在门缝前 → 按钮文案「钻门缝」（%s）" % main.context_action())
-	_ok(not th._act_btn.disabled and th._act_btn.text.find("钻门缝") >= 0, "互动按钮亮起并显示动作名")
+	_ok(main.context_action() == "钻门缝", "第一关纸人在门缝前 → 有可互动（%s）" % main.context_action())
+	_ok(not th._act_btn.disabled, "互动按钮亮起（可点）")
+	_ok(th._act_btn.text == "互动", "互动按钮文案固定「互动」（不写动作名，%s）" % th._act_btn.text)
 	# 第一关：纸人在箱外插销旁
 	main.chars[1].position = Vector3(main.LATCH_ANCHOR.x, 0.0, main.LATCH_ANCHOR.y)
 	main.chars[1].velocity = Vector3.ZERO
@@ -166,7 +167,9 @@ func _run() -> void:
 	main.chars[2].position = Vector3(main.L2_POT_POS.x - 0.3, 0.0, main.L2_POT_POS.z)
 	main.chars[2].velocity = Vector3.ZERO
 	await _frames(4)
-	_ok(main.context_action() == "让藤长出来", "第二关木人在盆栽旁 → 「让藤长出来」（%s）" % main.context_action())
+	_ok(main.context_action() == "让藤长出来", "第二关木人在盆栽旁 → 有可互动（%s）" % main.context_action())
+	await _frames(3)
+	_ok(not th._act_btn.disabled and th._act_btn.text == "互动", "第二关盆栽旁：互动键亮、文案仍是「互动」")
 	th._on_act()
 	await _frames(12)
 	_ok(main.desk_vine, "点「互动」→ 木人长出藤")
