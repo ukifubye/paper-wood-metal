@@ -6,6 +6,8 @@ extends Node3D
 const ToyChar = preload("res://src/toy_char.gd")
 const CameraRig = preload("res://src/camera_rig.gd")
 const AudioScript = preload("res://src/audio.gd")
+const TouchHud = preload("res://src/touch_hud.gd")
+const InputState = preload("res://src/input_state.gd")
 
 # ---------- 房间 / 玩具箱几何 ----------
 const BOX_X0 := -5.0
@@ -89,6 +91,8 @@ var tips_unlocked: int = 0           # 已解锁的提示层数（0 = 还没点�
 var tips_open: bool = false
 var help_open: bool = false
 var level: int = 1
+var touch_mode: bool = false        # 触屏 UI 开着（手机）：藏键盘键位行，改用屏幕按钮
+var pause_open: bool = false        # ☰ 菜单面板开着
 # —— 第二关状态 ——
 var plugged: bool = true            # 台灯插头还插着（电线带电）
 var drawer_open: bool = false       # 抽屉被纸人从里面顶开了
@@ -137,6 +141,12 @@ var _tip_panel: Panel
 var _tip_text: Label
 var _tip_count: Label
 var _tip_more: Button
+var _tip_close_btn: Button
+var _tip_esc_lbl: Label
+var _pause_panel: Panel
+var _pause_mute_btn: Button
+var _win_bg: ColorRect
+var _touch: CanvasLayer
 var _win_layer: CanvasLayer
 var _font: Font
 var cam_rig: Node
@@ -154,6 +164,11 @@ func _ready() -> void:
 	add_child(_lvl)
 	_build_chars()
 	_build_hud()
+	_touch = TouchHud.new()
+	_touch.name = "TouchHud"
+	_touch.main = self
+	add_child(_touch)
+	get_viewport().size_changed.connect(_layout_hud)
 	goto_level(1)
 
 # ---------- 关卡切换 ----------
@@ -222,6 +237,9 @@ func goto_level(n: int) -> void:
 		_build_desk()
 		cam_rig.set_home(Vector3(0.35, 0.35, 3.3), 38.0, 24.5, Vector2(-3.4, 5.0), Vector2(-1.0, 6.8))
 	_win_layer.visible = false
+	InputState.reset()
+	if pause_open:
+		toggle_pause()
 	tips_unlocked = 0
 	if tips_open:
 		_close_tips()
@@ -743,18 +761,21 @@ func _build_hud() -> void:
 	_tip_count = _make_label(_tip_panel, 14, Color(0.72, 0.62, 0.46))
 	_tip_count.position = Vector2(22, 252)
 	_tip_more = _make_button(_tip_panel, "再看一条  H", 16, Vector2(304, 274), Vector2(180, 44), unlock_next_tip)
-	var th := _make_label(_tip_panel, 13, Color(0.60, 0.51, 0.38))
-	th.text = "Esc 收起"
-	th.position = Vector2(22, 286)
+	_tip_esc_lbl = _make_label(_tip_panel, 13, Color(0.60, 0.51, 0.38))
+	_tip_esc_lbl.text = "Esc 收起"
+	_tip_esc_lbl.position = Vector2(22, 286)
+	_tip_close_btn = _make_button(_tip_panel, "收起", 15, Vector2(392, 12), Vector2(96, 40), _close_tips)
+	_tip_close_btn.visible = false
 
 	_win_layer = CanvasLayer.new()
 	_win_layer.visible = false
 	add_child(_win_layer)
-	var win_bg := ColorRect.new()
-	win_bg.color = Color(0.12, 0.08, 0.04, 0.72)
-	win_bg.position = Vector2(0, 0)
-	win_bg.size = Vector2(1280, 720)
-	_win_layer.add_child(win_bg)
+	_win_bg = ColorRect.new()
+	_win_bg.color = Color(0.12, 0.08, 0.04, 0.72)
+	_win_bg.position = Vector2(0, 0)
+	_win_bg.size = Vector2(1280, 720)
+	_win_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE      # 别吃掉「点一下进下一关」的触摸
+	_win_layer.add_child(_win_bg)
 	_win_title = _make_label(_win_layer, 64, Color(1.0, 0.93, 0.72))
 	_win_title.text = "逃出玩具箱！"
 	_win_title.position = Vector2(0, 255)
@@ -765,6 +786,86 @@ func _build_hud() -> void:
 	_win_sub.position = Vector2(0, 380)
 	_win_sub.size = Vector2(1280, 50)
 	_win_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_build_pause_panel(layer)
+	_layout_hud()
+
+# ---------- ☰ 菜单（触屏用；把 R / M / F1 这些键盘键收进来，免得手机上没处按）----------
+func _build_pause_panel(layer: CanvasLayer) -> void:
+	_pause_panel = Panel.new()
+	_pause_panel.size = Vector2(440, 318)
+	_pause_panel.add_theme_stylebox_override("panel", _btn_style(Color(0.17, 0.12, 0.07, 0.96), Color(0.80, 0.63, 0.38), 16))
+	_pause_panel.visible = false
+	layer.add_child(_pause_panel)
+	var t := _make_label(_pause_panel, 22, Color(0.95, 0.84, 0.62))
+	t.text = "菜单"
+	t.position = Vector2(24, 16)
+	_make_button(_pause_panel, "继续游戏", 18, Vector2(24, 64), Vector2(392, 52), toggle_pause)
+	_make_button(_pause_panel, "重开本关", 18, Vector2(24, 126), Vector2(392, 52), _pause_reset)
+	_pause_mute_btn = _make_button(_pause_panel, "静音：关", 18, Vector2(24, 188), Vector2(392, 52), _pause_mute)
+	var note := _make_label(_pause_panel, 13, Color(0.62, 0.53, 0.40))
+	note.text = "手机：左边摇杆走 · 右边两个键（互动 / 跳）· 空白处拖动转镜头"
+	note.position = Vector2(24, 262)
+
+func toggle_pause() -> void:
+	if _pause_panel == null:
+		return
+	pause_open = not pause_open
+	_pause_panel.visible = pause_open
+	if pause_open:
+		_close_tips()
+		if _pause_mute_btn != null:
+			_pause_mute_btn.text = "静音：%s" % ("开" if (audio != null and audio.muted) else "关")
+
+func _pause_reset() -> void:
+	toggle_pause()
+	reset_room()
+
+func _pause_mute() -> void:
+	if audio != null:
+		audio.toggle_mute()
+	if _pause_mute_btn != null:
+		_pause_mute_btn.text = "静音：%s" % ("开" if audio.muted else "关")
+	_update_hud()
+
+# ---------- 触屏模式 / HUD 重排（不同宽高比下都贴边）----------
+func set_touch_mode(on: bool) -> void:
+	touch_mode = on
+	if _hud_status != null:
+		_hud_status.visible = not on
+	if _hud_help != null:
+		_hud_help.visible = not on
+	if _tip_btn != null:
+		_tip_btn.visible = not on
+	if _tip_close_btn != null:
+		_tip_close_btn.visible = on
+	if _tip_esc_lbl != null:
+		_tip_esc_lbl.visible = not on
+	if tips_open:
+		_refresh_tips()
+	_layout_hud()
+
+func _layout_hud() -> void:
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	if _toast_lbl != null:
+		_toast_lbl.size = Vector2(900.0, 44.0)
+		_toast_lbl.position = Vector2((vp.x - 900.0) * 0.5, vp.y - 92.0)
+	if _tip_btn != null:
+		_tip_btn.position = Vector2(vp.x - 118.0 - 22.0, vp.y - 46.0 - 26.0)
+	if _tip_panel != null:
+		if touch_mode:
+			_tip_panel.position = Vector2((vp.x - _tip_panel.size.x) * 0.5, (vp.y - _tip_panel.size.y) * 0.5)
+		else:
+			_tip_panel.position = Vector2(minf(752.0, vp.x - _tip_panel.size.x - 22.0), minf(296.0, vp.y - _tip_panel.size.y - 22.0))
+	if _pause_panel != null:
+		_pause_panel.position = Vector2((vp.x - _pause_panel.size.x) * 0.5, (vp.y - _pause_panel.size.y) * 0.5)
+	if _win_bg != null:
+		_win_bg.size = vp
+	if _win_title != null:
+		_win_title.position = Vector2(0.0, vp.y * 0.34)
+		_win_title.size = Vector2(vp.x, 100.0)
+	if _win_sub != null:
+		_win_sub.position = Vector2(0.0, vp.y * 0.34 + 128.0)
+		_win_sub.size = Vector2(vp.x, 50.0)
 
 # ---------- 提示（💡）：按 H / 点按钮展开，一层一条逐步解锁 ----------
 func toggle_tips() -> void:
@@ -800,7 +901,7 @@ func _refresh_tips() -> void:
 		lines.append("· " + String(layers[i]))
 	_tip_text.text = "\n".join(lines)
 	_tip_count.text = "已看 %d / %d 条" % [n, layers.size()]
-	_tip_more.text = "再看一条  H" if n < layers.size() else "收起  H"
+	_tip_more.text = ("再看一条" if touch_mode else "再看一条  H") if n < layers.size() else ("收起" if touch_mode else "收起  H")
 	_tip_panel.visible = tips_open
 
 ## 四层提示：目标 → 观察 → 天性 → 下一步（只有最后一层才说做法）
@@ -843,6 +944,14 @@ func _tip_next_step() -> String:
 	return "门已经开了：三只都走出箱子 → 走上远处的橙色地毯。"
 
 # ---------- 输入 ----------
+## 触屏：通关后点一下屏幕 → 下一站（放 _input 而不是 _unhandled_input：camera_rig 会先吃掉 ScreenTouch）
+func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		if st.pressed and won and level == 1 and not pause_open:
+			goto_level(2)
+			get_viewport().set_input_as_handled()
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		var ke := event as InputEventKey
@@ -1046,7 +1155,10 @@ func _check_win() -> void:
 	if _win_title != null:
 		_win_title.text = "逃出玩具箱！" if level == 1 else "逃出书桌！"
 	if _win_sub != null:
-		_win_sub.text = "按 空格 → 下一站：书桌（2）　·　R 重开本关" if level == 1 else "下一站：厨房（待续）　·　R 重玩本关"
+		if touch_mode:
+			_win_sub.text = "点一下屏幕 → 下一站：书桌（2）" if level == 1 else "下一站：厨房（待续）　·　☰ 里可重玩本关"
+		else:
+			_win_sub.text = "按 空格 → 下一站：书桌（2）　·　R 重开本关" if level == 1 else "下一站：厨房（待续）　·　R 重玩本关"
 	_win_layer.visible = true
 
 # ---------- 互动（F） ----------
@@ -1570,11 +1682,13 @@ func _check_l2(delta: float) -> void:
 				_toast("%s掉下去了——回到桌上" % c3.char_name, 1.8)
 
 # ---------- 第二关：互动 ----------
-func _interact_l2(c) -> void:
+## 「此刻离当前角色最近、能按 F 的那一个机关」：返回 drawer/take/gap/plug/pot/vine 或 ""。
+## 判定半径都是锚点距离；供 _interact_l2 与触屏「互动」按钮（context_action）共用同一套。
+func _l2_action_key(c) -> String:
 	var p: Vector3 = c.position
 	var pxz := Vector2(p.x, p.z)
 	if p.y > 0.6:
-		return                                    # 还在搁板上（第一关那层）
+		return ""                                 # 还在搁板上（第一关那层）
 	var best: String = ""
 	var best_d: float = 999.0
 	var d: float = pxz.distance_to(L2_DRAWER_ANCHOR)
@@ -1595,7 +1709,10 @@ func _interact_l2(c) -> void:
 	d = pxz.distance_to(L2_VINE_ANCHOR)
 	if d <= 0.9 and d < best_d and desk_vine:
 		best = "vine"; best_d = d
-	match best:
+	return best
+
+func _interact_l2(c) -> void:
+	match _l2_action_key(c):
 		"drawer":
 			if c.kind == 1:
 				_crawl_drawer(c)
@@ -1617,6 +1734,48 @@ func _interact_l2(c) -> void:
 				_toast("土没反应——好像只有木人认得它", 1.8)
 		"vine":
 			_vine_action(c)
+
+## 触屏「互动」按钮的文案：当前角色此刻按 F 会尝试的那件事（空串 = 没得互动 → 按钮变灰）。
+## 只描述「能试试什么」，不剧透结果；按错了仍然由原来的 toast 反馈（太厚/太轻/没反应）。
+func context_action() -> String:
+	if won or busy:
+		return ""
+	if not chars.has(active_kind):
+		return ""
+	var c = chars[active_kind]
+	if level == 2:
+		match _l2_action_key(c):
+			"drawer":
+				return "钻抽屉"
+			"take":
+				return "取电池"
+			"gap":
+				return "接电"
+			"plug":
+				return "拔插头" if plugged else "插插头"
+			"pot":
+				return "让藤长出来"
+			"vine":
+				return "顺藤滑下"
+		return ""
+	# 第一关
+	var pxz := Vector2(c.position.x, c.position.z)
+	if active_kind == 1:
+		if _in_box(c.position):
+			if pxz.distance_to(GAP_ANCHOR) <= 1.5:
+				return "钻门缝"
+		elif not latch_open and pxz.distance_to(LATCH_ANCHOR) <= 1.05:
+			return "拔插销"
+	elif active_kind == 2:
+		if _in_box(c.position):
+			if not vine_grown and pxz.distance_to(Vector2(SOIL_POS.x, SOIL_POS.z)) <= 1.35:
+				return "长藤"
+			if not gate_open and pxz.distance_to(GAP_ANCHOR) <= 1.5:
+				return "钻门缝"
+	elif active_kind == 3:
+		if _in_box(c.position) and not gate_open and pxz.distance_to(GAP_ANCHOR) <= 1.5:
+			return "钻门缝"
+	return ""
 
 ## 木人让盆栽的藤翻过桌沿、垂到椅面（下桌的梯子）
 func _grow_desk_vine() -> void:

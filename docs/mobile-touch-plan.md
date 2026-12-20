@@ -1,5 +1,7 @@
 # 手机触屏（无键盘）适配方案 · v0.1 草案
 
+> ✅ **已实现**（见 devlog 阶段 15 / `src/touch_hud.gd`）。落地版本与草案的差异：①②③ 按用户反馈定型 —— 角色切换改到**左上角**、用英文 **Paper / Wood / Metal + 图标**（折角纸片 / 年轮圆片 / 六角螺母）；**互动与跳都在右下角、一上一下**两个圆（跳在下、更大），「跳」按住或双击后按住都能滑翔；「互动」保留随情境亮/灰并显示动作名。布局预览里的旧版 mock 只作对照，实际外观见 `screenshots/touch_1_start.png`。
+
 > 目标：手机上用浏览器打开 https://ukifubye.github.io/paper-wood-metal/ ，**不用键盘**也能把两关完整玩通（横屏、单手两指）。
 > 只出方案，未改代码。布局预览：`docs/mockups/mobile-touch-mock.html`
 

@@ -286,3 +286,34 @@
 **踩的坑**：写 `var btw := bmn.create_tween().set_loops(0)`（`bmn` 来自 `for bmn in [a,b]` 是 Variant）→ GDScript `Parse Error: Cannot infer the type of "btw"` → **脚本编译失败，capture/test 直接卡住**（进程不退出，看起来像"卡死"）。修法：`var btw: Tween = bmn.create_tween()` 再单独 `btw.set_loops(0)`。以后用循环变量调 tween 一律显式标类型。
 
 **截图**：`screenshots/s14_chair_marker.png`（上＝书桌那头远看；下＝椅子近景：坐垫+边框+靶心+小旗+光柱）；已挂到本小节（scripts/notion_devlog_images.py 新增 MAPPING 一行）
+
+## 2026-12-20 · 阶段 15：手机触屏适配（横屏、无键盘可玩）
+
+用户两条设计意见：① 角色切换放**屏幕左上角**，用英文 **Paper / Wood / Metal** + 简洁图标（注意视觉风格）；② **跳 / 互动都在右下角、一上一下两个圆**，互动保留「亮/灰」，跳「长按，或双击后保持长按」都能滑翔。
+
+**输入抽象（M1）** — 新 `src/input_state.gd`：`static var move: Vector2`、`static var jump_held: bool`、`reset()`。
+- `toy_char.gd`：`v += InputState.move`（与键盘相加后统一归一）；`space_down = Input.is_key_pressed(KEY_SPACE) or InputState.jump_held` → 「点按跳 / 按住滑翔 / 双击后按住滑翔」三种都成立（边沿 + 按住语义天然覆盖）。**键盘路径零改动**。
+- 转镜头不用新代码：右半屏空白处单指拖 → 引擎「触摸模拟鼠标左键」→ `camera_rig` 原有的左键拖动旋转；双指缩放/平移也是原有的。
+
+**触屏 UI（M2）** — 新 `src/touch_hud.gd`（CanvasLayer, layer 20，全 anchor/百分比布局）：
+- 出现条件：`DisplayServer.is_touchscreen_available()`（手机/平板开局即显示）或收到第一个 `InputEventScreenTouch`；桌面键鼠永远不显示。调试 `godot --path . -- --touch`。
+- 左上三块 `Chip`（自定义 `_draw`）：**Paper**＝折角纸片 + 折痕、**Wood**＝年轮圆片 + 裂纹、**Metal**＝六角螺母 + 中孔；英文名在图标下；当前角色橙底 + 亮色，其余暗底；点一下 `main.set_active(k)`。
+- 左下 `StickZone`（Control 盖住左半屏 26%–100% 高、46% 宽）：按下处＝圆心（浮动摇杆），半径 74、死区 0.18，输出 `InputState.move`；松手归零。底座 148、摇杆头 62。
+- 右下 `VBoxContainer` 贴右下：**上＝互动**（Ø96）、**下＝跳**（Ø124，副标「按住滑翔」）。互动键每帧读 `main.context_action()` → 有值：亮橙 + 「互动\n拔插销」；无值：`disabled` + 灰。跳：`button_down/up` 写 `InputState.jump_held`。
+- 右上 4 个小 chip：**镜头 全局/跟随**（文字跟着 `cam_rig.mode` 变）· **复位** · **提示** · **☰**。
+- 竖屏：`is_portrait(vp)` → 整屏遮罩「请把手机横过来 / 这个游戏的画面是横屏的」；提示面板 / 菜单 / 通关时自动收起按钮并 `InputState.reset()`。
+
+**主程序侧**：
+- `context_action() -> String`：把 L2 的「最近机关」抽成 `_l2_action_key(c)`（`_interact_l2` 也改用它，一套判定两处用），映射成中文动作名（钻抽屉 / 取电池 / 接电 / 拔插头 / 插插头 / 让藤长出来 / 顺藤滑下）；L1：钻门缝 / 拔插销 / 长藤。**只描述能试什么，不剧透结果**（按错仍由原 toast 反馈）。
+- `set_touch_mode(on)`：隐藏键盘键位行 / 状态行 / 旧「提示 H」按钮，提示面板改居中 + 出现「收起」按钮，`再看一条` 去掉 "H"。
+- `_layout_hud()`：toast / 提示按钮 / 提示面板 / 菜单 / 通关遮罩 按 `get_viewport().get_visible_rect().size` 重排（`stretch/aspect=expand` 下 19.5:9 手机画布比 1280 宽，原来写死的右下角按钮会飘）。`size_changed` 时重排。
+- ☰ 菜单 `_build_pause_panel`：继续游戏 / 重开本关 / 静音 / 触屏说明（手机上没 R、M、F1 可按）。
+- 通关：`_win_bg.mouse_filter = IGNORE`；触屏文案「点一下屏幕 → 下一站：书桌（2）」；`main._input` 接 ScreenTouch → `goto_level(2)`（不能放 `_unhandled_input`：`camera_rig` 会先把 ScreenTouch 标成 handled —— 踩过）。
+
+**验证**：
+- `tests/test_touch.gd` **49 项**全过（默认不显示 → 首个触摸才出现 / 三角色块英文名 + 高亮 / 点 Wood 切人 / 摇杆推→纸人往屏幕右走 & 松手停 / 点一下跳 / 按住滑翔 / 松开不滑翔 / 双击后按住也能滑翔 / 互动的亮灰文案 + 执行（长藤、长藤第二关）/ 镜头·复位 / ☰ 开关 / 提示面板触屏文案 + 收起按钮 / 通关文案 + 点屏幕进第二关 / 竖屏判定 / 关掉恢复键位行）。
+- `test_m0` 78/78、`test_l2` 64/64、`test_input` PASS（键盘零回归）。
+- **真机级验证**：本地 `http.server` + Chrome CDP `Emulation.setDeviceMetricsOverride(844×390, mobile)` + `setTouchEmulationEnabled(maxTouchPoints=5)` → 开局自动出现触屏 UI（不用先摸一下）；`Input.dispatchTouchEvent` 点 Wood 块 → 高亮切换 + 角色换人 ✓；按住摇杆右拖 → 摇杆底座/摇杆头出现并被推右，木人走到门缝前，互动键自动变「互动 钻门缝」✓。
+- 截图：`screenshots/touch_1_start.png`、`touch_2_act.png`、`touch_3_desk_act.png`、`touch_5_stick.png`、`touch_4_portrait.png`，拼图 `s15_touch_sheet.png`（已挂 Notion）；`tests/capture_touch.gd`（`--resolution 1000x460`）。
+- 字体子集重跑：858 字。
+- 坑：① `camera_rig._unhandled_input` 对 ScreenTouch 调 `set_input_as_handled()` → 父节点的 `_unhandled_input` 收不到，触屏的「点屏幕下一关」要写在 `main._input`。② 通关遮罩 `ColorRect` 默认 `mouse_filter=STOP` 会吃掉点击 → 置 IGNORE。③ `for bm in [...]` 的 Variant 循环变量上链式 `.create_tween().set_loops(0)` 会 `Parse Error: Cannot infer type`（详见阶段 14）。

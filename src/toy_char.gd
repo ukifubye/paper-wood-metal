@@ -6,6 +6,8 @@ signal jumped(kind: int)
 signal landed(kind: int)
 signal glide_changed(kind: int, on: bool)
 
+const InputState = preload("res://src/input_state.gd")
+
 var kind: int = 1
 var char_name: String = ""
 var move_speed: float = 4.0
@@ -59,6 +61,7 @@ func _physics_process(delta: float) -> void:
 		v.y -= 1.0
 	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
 		v.y += 1.0
+	v += InputState.move            # 触屏摇杆（长度 ≤ 1；和键盘相加后统一归一）
 	var dir := Vector3.ZERO
 	if v.length() > 0.001:
 		v = v.normalized()
@@ -72,7 +75,7 @@ func _physics_process(delta: float) -> void:
 	velocity.z = dir.z * spd
 
 	# 跳跃（按键边沿，避免按住连跳）
-	var space_down: bool = Input.is_key_pressed(KEY_SPACE)
+	var space_down: bool = Input.is_key_pressed(KEY_SPACE) or InputState.jump_held
 	var jump_edge: bool = space_down and not _space_was_down
 	_space_was_down = space_down
 	if is_on_floor() and jump_edge:
