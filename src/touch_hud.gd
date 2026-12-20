@@ -212,31 +212,42 @@ class Chip extends Button:
 		var col: Color = Color(0.99, 0.94, 0.84) if on else Color(0.88, 0.80, 0.66, 0.86)
 		var ink: Color = Color(0.30, 0.20, 0.12, 0.85 if on else 0.55)
 		var cx: float = w * 0.5
-		var cy: float = h * 0.40
+		var cy: float = h * (0.45 if on else 0.40)
+		var sc: float = 0.92 if on else 1.0          # 当前那张稍微缩一点，给右上角「当前」标签让位置
 		match kind:
 			1:  # 纸：一张带折角的纸片 + 两条折痕
 				var pts := PackedVector2Array([
-					Vector2(cx - 11, cy - 12), Vector2(cx + 4, cy - 12), Vector2(cx + 11, cy - 5),
-					Vector2(cx + 11, cy + 12), Vector2(cx - 11, cy + 12),
+					Vector2(cx - 11 * sc, cy - 12 * sc), Vector2(cx + 4 * sc, cy - 12 * sc), Vector2(cx + 11 * sc, cy - 5 * sc),
+					Vector2(cx + 11 * sc, cy + 12 * sc), Vector2(cx - 11 * sc, cy + 12 * sc),
 				])
 				draw_colored_polygon(pts, col)
-				draw_polyline(PackedVector2Array([Vector2(cx + 4, cy - 12), Vector2(cx + 4, cy - 5), Vector2(cx + 11, cy - 5)]), ink, 1.6, true)
-				draw_line(Vector2(cx - 6, cy + 1), Vector2(cx + 6, cy + 1), ink, 1.4, true)
-				draw_line(Vector2(cx - 6, cy + 6), Vector2(cx + 2, cy + 6), ink, 1.4, true)
+				draw_polyline(PackedVector2Array([Vector2(cx + 4 * sc, cy - 12 * sc), Vector2(cx + 4 * sc, cy - 5 * sc), Vector2(cx + 11 * sc, cy - 5 * sc)]), ink, 1.6, true)
+				draw_line(Vector2(cx - 6 * sc, cy + 1 * sc), Vector2(cx + 6 * sc, cy + 1 * sc), ink, 1.4, true)
+				draw_line(Vector2(cx - 6 * sc, cy + 6 * sc), Vector2(cx + 2 * sc, cy + 6 * sc), ink, 1.4, true)
 			2:  # 木：年轮圆片
-				draw_circle(Vector2(cx, cy), 13.0, col)
-				draw_arc(Vector2(cx, cy), 9.2, 0.0, TAU, 24, ink, 1.6, true)
-				draw_arc(Vector2(cx, cy), 5.2, 0.0, TAU, 18, ink, 1.6, true)
-				draw_line(Vector2(cx + 0.5, cy - 0.5), Vector2(cx + 7.5, cy - 8.5), ink, 1.6, true)
+				draw_circle(Vector2(cx, cy), 13.0 * sc, col)
+				draw_arc(Vector2(cx, cy), 9.2 * sc, 0.0, TAU, 24, ink, 1.6, true)
+				draw_arc(Vector2(cx, cy), 5.2 * sc, 0.0, TAU, 18, ink, 1.6, true)
+				draw_line(Vector2(cx + 0.5 * sc, cy - 0.5 * sc), Vector2(cx + 7.5 * sc, cy - 8.5 * sc), ink, 1.6, true)
 			3:  # 金属：六角螺母 + 中孔
 				var hexa := PackedVector2Array()
 				for i in 6:
 					var a: float = PI / 6.0 + float(i) * PI / 3.0
-					hexa.append(Vector2(cx + cos(a) * 13.5, cy + sin(a) * 13.5))
+					hexa.append(Vector2(cx + cos(a) * 13.5 * sc, cy + sin(a) * 13.5 * sc))
 				draw_colored_polygon(hexa, col)
-				draw_circle(Vector2(cx, cy), 5.0, Color(0.24, 0.20, 0.16, 0.92))
+				draw_circle(Vector2(cx, cy), 5.0 * sc, Color(0.24, 0.20, 0.16, 0.92))
 				draw_polyline(hexa, ink, 1.5, true)
 		draw_string(font, Vector2(0, h - 11), caption, HORIZONTAL_ALIGNMENT_CENTER, w, 14, col)
+		if on:
+			# 当前角色：右上角一个橙底「当前」小标签（和桌面左上角色栏同一套语言）
+			var bw := 28.0
+			var bh := 14.0
+			var br := Rect2(w - bw - 4.0, 4.0, bw, bh)
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = Color(0.93, 0.45, 0.22)
+			sb.set_corner_radius_all(7)
+			draw_style_box(sb, br)
+			draw_string(font, Vector2(br.position.x, br.position.y + 10.6), "当前", HORIZONTAL_ALIGNMENT_CENTER, bw, 9, Color(1.0, 0.96, 0.88))
 
 # ============================================================ 构建
 

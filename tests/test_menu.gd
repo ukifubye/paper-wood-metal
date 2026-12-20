@@ -174,5 +174,39 @@ func _run() -> void:
 	print("  待检文本 %d 条；缺字 %d 个 %s" % [texts.size(), bad.size(), str(bad.keys())])
 	_ok(bad.size() == 0, "界面上的汉字都在嵌入字体里（无豆腐块）：%s" % str(bad.keys()))
 
+	# ---------- 左上角色栏：当前角色 / 键帽 / 天性 / 提示条 ----------
+	main.goto_level(1)
+	await _frames(6)
+	_ok(main._role_bar != null and main._role_bar.visible, "桌面模式：左上角角色栏显示（触屏模式下隐藏）")
+	main.set_active(1, true)
+	await _frames(2)
+	_ok(main._role_bar.active == 1, "set_active(1) → 角色栏「当前」跟着到纸人卡")
+	var got := []
+	main._role_bar.picked.connect(func(k): got.append(k))
+	main._role_bar.picked.emit(3)
+	await _frames(3)
+	_ok(got == [3] and main.active_kind == 3 and main._role_bar.active == 3, "点第 3 张卡 = 按 3（切到金属人）")
+	main.set_active(2, true)
+	await _frames(2)
+	_ok(main._role_bar.active == 2 and main.active_kind == 2, "按 2 → 切到木人，角色栏同步")
+	main.toggle_pause()
+	await _frames(2)
+	var rb_bad := {}
+	var probe: String = "当前" + main._role_bar.hint
+	for k in main._role_bar.NAMES:
+		probe += String(main._role_bar.NAMES[k]) + String(main._role_bar.TRAITS[k])
+	for i in probe.length():
+		var c: int = probe.unicode_at(i)
+		if c > 0x7F and not main._font.has_char(c):
+			rb_bad[probe.substr(i, 1)] = true
+	main.toggle_pause()
+	_ok(rb_bad.size() == 0, "角色栏自绘文字（纸人/木人/金属人/当前/天性/提示条）字形都在字体里：%s" % str(rb_bad.keys()))
+	main.set_touch_mode(true)
+	await _frames(3)
+	_ok(not main._role_bar.visible, "触屏模式 → 桌面角色栏隐藏（改用触屏左上角色块）")
+	main.set_touch_mode(false)
+	await _frames(3)
+	_ok(main._role_bar.visible, "回到键鼠模式 → 角色栏又显示")
+
 	print("Total: %d, Failures: %d" % [checks, failures])
 	quit(0 if failures == 0 else 1)

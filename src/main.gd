@@ -7,6 +7,7 @@ const ToyChar = preload("res://src/toy_char.gd")
 const CameraRig = preload("res://src/camera_rig.gd")
 const AudioScript = preload("res://src/audio.gd")
 const TouchHud = preload("res://src/touch_hud.gd")
+const RoleBar = preload("res://src/role_bar.gd")
 const InputState = preload("res://src/input_state.gd")
 
 # ---------- 房间 / 玩具箱几何 ----------
@@ -133,7 +134,7 @@ var desk_vine: bool = false        # 木人让盆栽的藤翻过桌沿垂到椅�
 var _desk_vine: Node3D
 var _win_title: Label
 var _win_sub: Label
-var _hud_status: Label
+var _role_bar: RoleBar
 var _hud_help: Label
 var _toast_lbl: Label
 var _tip_btn: Button
@@ -731,12 +732,15 @@ func _build_hud() -> void:
 	layer.name = "Hud"
 	add_child(layer)
 
-	_hud_status = _make_label(layer, 22)
-	_hud_status.position = Vector2(24, 14)
-	_hud_status.text = ""
+	# 左上：三张角色卡（键帽 1/2/3 + 图标 + 中文名；当前那张亮底橙边 + 「当前」标签 + 天性），底下一条「按 1 / 2 / 3 切换角色 · 跟随镜头 · 静音」
+	_role_bar = RoleBar.new()
+	_role_bar.font = _font
+	_role_bar.position = Vector2(24, 14)
+	_role_bar.picked.connect(_on_role_picked)
+	layer.add_child(_role_bar)
 
 	_hud_help = _make_label(layer, 15, Color(0.42, 0.32, 0.2))
-	_hud_help.position = Vector2(24, 48)
+	_hud_help.position = Vector2(24, 154)
 	_hud_help.text = HELP_COMPACT
 
 	# 底部反馈行：只报「刚才发生了什么」，不报「你该做什么」（几秒后自己淡出）
@@ -1011,8 +1015,8 @@ func _menu_fullscreen(on: bool) -> void:
 # ---------- 触屏模式 / HUD 重排（不同宽高比下都贴边）----------
 func set_touch_mode(on: bool) -> void:
 	touch_mode = on
-	if _hud_status != null:
-		_hud_status.visible = not on
+	if _role_bar != null:
+		_role_bar.visible = not on
 	if _hud_help != null:
 		_hud_help.visible = not on
 	if _tip_btn != null:
@@ -1190,6 +1194,10 @@ func _unhandled_input(event: InputEvent) -> void:
 					toggle_pause()
 
 # ---------- 角色切换 ----------
+## 鼠标点左上角色卡 = 按 1/2/3
+func _on_role_picked(k: int) -> void:
+	set_active(k)
+
 func set_active(k: int, force: bool = false) -> void:
 	if not chars.has(k):
 		return
@@ -1537,10 +1545,14 @@ func reset_room() -> void:
 
 # ---------- HUD 刷新 ----------
 func _update_hud() -> void:
-	if _hud_status == null:
-		return
-	var nm: String = String(CHAR_DEFS[active_kind]["name"])
-	_hud_status.text = "当前：%s      1 纸人 · 2 木人 · 3 金属人" % nm + ("      ·  跟随镜头" if cam_rig != null and cam_rig.mode == CameraRig.MODE_FOLLOW else "") + ("      ·  静音" if audio != null and audio.muted else "")
+	if _role_bar != null:
+		_role_bar.set_active(active_kind)
+		var bits: Array = []
+		if cam_rig != null and cam_rig.mode == CameraRig.MODE_FOLLOW:
+			bits.append("跟随镜头")
+		if audio != null and audio.muted:
+			bits.append("静音")
+		_role_bar.set_status(" · ".join(bits))
 	if _hud_help != null:
 		_hud_help.text = HELP_FULL if help_open else HELP_COMPACT
 	if tips_open:
