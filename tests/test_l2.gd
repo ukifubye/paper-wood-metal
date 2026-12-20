@@ -48,14 +48,17 @@ func _run() -> void:
 	_ok(main._lvl.get_node_or_null("DeskTop") != null and main._lvl.get_node_or_null("ChairSeat") != null, "书桌 + 椅子已建好")
 	_ok(main._lamp_light != null and main._lamp_light.light_energy > 1.0, "台灯亮着（插着电）")
 	_ok(main._arc != null and main._arc.visible, "电线破皮处有电弧")
-	_ok(main.chars[1].position.y > -0.1, "纸人出生在桌面上")
-	_ok(absf(main.cam_rig.pitch_desired - 40.0) < 0.01, "第二关默认机位已设置 (pitch=%.0f)" % main.cam_rig.pitch_desired)
-	_ok(main._lvl.get_node_or_null("BgBoxBody") != null and main._lvl.get_node_or_null("BgRug") != null, "背景里有第一关的玩具箱 + 橙地毯（同一间房）")
+	_ok(main.chars[1].position.y > 1.4, "三只出生在书桌上方那层搁板上（＝第一关的位置）(y=%.2f)" % main.chars[1].position.y)
+	_ok(main._lvl.get_node_or_null("DeskPot") != null and not main.desk_vine, "桌上有盆栽，藤还没长")
+	_ok(main.cam_rig.pitch_desired > 30.0 and main.cam_rig.pitch_desired < 50.0 and main.cam_rig.dist_desired > 18.0, "第二关默认机位已设置 (pitch=%.0f dist=%.1f)" % [main.cam_rig.pitch_desired, main.cam_rig.dist_desired])
+	_ok(main._lvl.get_node_or_null("BgBoxBody") != null and main._lvl.get_node_or_null("ShelfBoard") != null and main._lvl.get_node_or_null("BgMat") != null, "背景：书桌上方的搁板 + 第一关的玩具箱（第一关就在这层搁板上）")
 	_ok(main._tip_layers()[0].find("椅子") >= 0, "第二关提示第 1 层说椅子「%s」" % main._tip_layers()[0])
 
 	var paper = main.chars[1]
 	var wood = main.chars[2]
 	var metal = main.chars[3]
+	var L2_POT_X: float = MainScript.L2_POT_POS.x
+	var L2_POT_Z: float = MainScript.L2_POT_POS.z
 
 	# 1 抽屉缝：木人撞抽屉（错误反馈）
 	main.set_active(2, true)
@@ -217,26 +220,44 @@ func _run() -> void:
 	main._set_plugged(false)     # 再断电
 	await process_frame
 
-	# 7 滑索：木人（绝缘）与断电后的金属人滑到椅面
-	main.set_active(2, true)
-	wood.position = Vector3(3.6, 0.0, 1.3)
+	# 6.5 盆栽：只有木人能长藤
+	main.set_active(1, true)
+	paper.position = Vector3(L2_POT_X, 0.0, L2_POT_Z)
 	await process_frame
 	main.try_interact()
-	_ok(main.busy, "木人抓住电线往下滑")
+	_ok(not main.desk_vine and main.last_toast.find("木人") >= 0, "纸人碰盆栽 → 没反应「%s」" % main.last_toast)
+	main.set_active(2, true)
+	wood.position = Vector3(L2_POT_X, 0.0, L2_POT_Z)
+	await process_frame
+	main.try_interact()
+	await process_frame
+	_ok(main.desk_vine and main._desk_vine.visible, "木人在盆栽长藤 → 藤翻过桌沿垂到椅面")
+	# 纸人抓不住藤
+	main.set_active(1, true)
+	paper.position = Vector3(L2_POT_X, 0.0, 1.42)
+	await process_frame
+	main.try_interact()
+	_ok(not main.busy, "纸人抓不住藤（她得乘风滑翔）「%s」" % main.last_toast)
+	# 7 顺藤下滑：木人（绝缘）与断电后的金属人
+	main.set_active(2, true)
+	wood.position = Vector3(L2_POT_X, 0.0, 1.42)
+	await process_frame
+	main.try_interact()
+	_ok(main.busy, "木人抓住藤往下滑")
 	var swing_max := 0.0
 	for i in 45:
 		await process_frame
 		swing_max = maxf(swing_max, absf(wood.model.rotation.z))
-	_ok(wood.scripted_pose and swing_max > 0.14, "滑索时木人吊着电线晃（最大摆角 %.2f 弧度 = %.0f°）" % [swing_max, rad_to_deg(swing_max)])
+	_ok(wood.scripted_pose and swing_max > 0.14, "滑藤时木人吊着晃（最大摆角 %.0f°）" % rad_to_deg(swing_max))
 	await _wait_idle(main)
 	_ok(not wood.scripted_pose and absf(wood.model.rotation.z) < 0.01, "落地后姿势复原")
-	_ok(wood.position.y < -0.8 and wood.position.z > 6.5, "木人滑到椅面 (y=%.2f z=%.2f)" % [wood.position.y, wood.position.z])
+	_ok(wood.position.y < -0.8 and wood.position.z > 6.5, "木人顺藤滑到椅面 (y=%.2f z=%.2f)" % [wood.position.y, wood.position.z])
 	main.set_active(3, true)
-	metal.position = Vector3(3.6, 0.0, 1.3)
+	metal.position = Vector3(L2_POT_X, 0.0, 1.42)
 	await process_frame
 	main.try_interact()
 	await _wait_idle(main)
-	_ok(metal.position.y < -0.8 and metal.position.z > 6.5, "金属人（断电后）滑到椅面 (y=%.2f z=%.2f)" % [metal.position.y, metal.position.z])
+	_ok(metal.position.y < -0.8 and metal.position.z > 6.5, "金属人（断电后）顺藤滑到椅面 (y=%.2f z=%.2f)" % [metal.position.y, metal.position.z])
 	paper.position = Vector3(0.6, -1.0, 8.4)     # 纸人也在椅子上（上面无风那步把她拽回了桌面）
 	await process_frame
 	await process_frame

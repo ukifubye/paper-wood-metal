@@ -43,13 +43,16 @@ const L2_GAP_POS := Vector3(-0.67, 0.0, -1.04)  # 断口：金属人站这儿搭
 const L2_FAN_POS := Vector3(0.6, 0.0, -1.25)
 const L2_PLUG_POS := Vector2(5.3, 1.05)         # 插线板（带电电线右侧）
 const L2_ROPE_ANCHOR := Vector2(3.6, 1.35)      # 电线翻下桌沿的地方（滑索入口）
-const L2_ROPE_END := Vector3(2.0, -1.0, 7.4)   # 滑到椅面的落点
+const L2_VINE_END := Vector3(2.0, -1.0, 7.4)   # 滑到椅面的落点
 const L2_CORD_X := 3.6                          # 带电电线横在桌面上的那条线
 const L2_WIND_MIN := Vector3(-0.3, -0.4, -0.6)  # 风区
 const L2_WIND_MAX := Vector3(1.5, 2.4, 8.8)
 const L2_EXIT_MIN := Vector2(-0.25, 7.0)
 const L2_EXIT_MAX := Vector2(2.05, 9.8)
-const L2_SPAWN := {1: Vector3(-5.0, 0.0, 0.5), 2: Vector3(-4.4, 0.0, -0.2), 3: Vector3(-3.9, 0.0, 0.8)}
+const L2_POT_POS := Vector3(4.05, 0.0, 1.10)    # 桌上的小盆栽（在带电电线右侧、木人专属）
+const L2_VINE_ANCHOR := Vector2(4.05, 1.42)     # 藤翻过桌沿的地方（滑藤入口）
+const L2_SHELF_Y := 1.60                        # 书桌上方搁板的上表面（= 第一关的舞台）
+const L2_SPAWN := {1: Vector3(-1.3, 1.6, -1.42), 2: Vector3(-2.0, 1.6, -1.44), 3: Vector3(-0.6, 1.6, -1.42)}
 
 const HELP_COMPACT := "WASD 移动 · 空格 跳（纸人长按滑翔）· F 互动 · 1/2/3 切换 · R 重置 · H 提示 · F1 键位/视角"
 const HELP_FULL := "WASD 移动 · 空格 跳（纸人长按滑翔）· F 互动 · 1/2/3 切换 · R 重置 · H 提示 · Esc 关提示\n视角：长按 Q/E 旋转 · 左键拖动 转/俯仰 · 右键拖动平移 · 滚轮/双指 缩放 · Z/X 俯仰 · C 镜头模式 · V 复位 · M 静音 · F1 收起提示"
@@ -122,6 +125,8 @@ var _gap_spark: MeshInstance3D
 var _arc: MeshInstance3D
 var _plug: Node3D
 var _plug_home: Vector3
+var desk_vine: bool = false        # 木人让盆栽的藤翻过桌沿垂到椅面（下桌的梯子）
+var _desk_vine: Node3D
 var _win_title: Label
 var _win_sub: Label
 var _hud_status: Label
@@ -179,6 +184,7 @@ func _reset_level_state() -> void:
 	battery_in = false
 	circuit_on = false
 	fan_on = false
+	desk_vine = false
 	_shock_cd = {1: 0.0, 2: 0.0, 3: 0.0}
 	_wind_prev = {2: false, 3: false}
 	_hinge = null
@@ -196,6 +202,7 @@ func _reset_level_state() -> void:
 	_gap_spark = null
 	_arc = null
 	_plug = null
+	_desk_vine = null
 
 ## 进第 n 关（重建场景 + 复位状态 + 角色回出生点）。reset_room 也走这里。
 func goto_level(n: int) -> void:
@@ -213,7 +220,7 @@ func goto_level(n: int) -> void:
 		cam_rig.set_home(CameraRig.TARGET, CameraRig.PITCH_DEG, CameraRig.DIST)
 	else:
 		_build_desk()
-		cam_rig.set_home(Vector3(0.4, -0.45, 3.6), 40.0, 25.0, Vector2(-3.4, 5.0), Vector2(-1.2, 6.8))
+		cam_rig.set_home(Vector3(0.35, 0.35, 3.3), 38.0, 24.5, Vector2(-3.4, 5.0), Vector2(-1.0, 6.8))
 	_win_layer.visible = false
 	tips_unlocked = 0
 	if tips_open:
@@ -801,7 +808,7 @@ func _tip_layers() -> Array:
 	if level == 2:
 		return [
 			"目标：从书桌下去——三只都要落到桌沿外那块椅子坐垫上。",
-			"观察：桌后有一盏插着电的台灯，它的电线横过桌面、还垂到了椅子上；桌上有一台小风扇，线断了；抽屉留着一道缝。",
+			"观察：桌后的搁板上是上一关的玩具箱；桌上有一盏插着电的台灯，电线横过桌面（带电，碰不得）；一台小风扇的线断了；右边有个小盆栽；抽屉留着一道缝。",
 			"三只的天性：纸人最薄，钻得过缝；纸人会滑翔但太轻，要有风才飘得远；木人是绝缘的，碰电没事；金属人导电，电从他身上过。",
 			"下一步：" + _tip_next_step(),
 		]
@@ -815,14 +822,16 @@ func _tip_layers() -> Array:
 func _tip_next_step() -> String:
 	if level == 2:
 		if not drawer_open:
-			return "切纸人（1）→ 走到桌沿那道抽屉缝前 → 按 F 趴下钻进去，从里面把抽屉顶开。"
+			return "切纸人（1）→ 走到桌沿那道抽屉缝前 → 按 F 趴下钻进去，从里面把抽屉顶开（她怕电，跨不过带电的电线）。"
 		if not battery_in:
 			return "抽屉开了：走到桌沿、对着拉开的托盘按 F，把电池装进桌上的电池盒。"
 		if not circuit_on:
 			return "切金属人（3）→ 站在电池盒右边那两个断开的线头中间 → 按 F 把电接上（风扇就转了）。"
 		if chars[1].position.y > -0.5:
-			return "切纸人（1）→ 走到风扇前那片风里 → 跳起来长按空格张开滑翔，让风把纸人送到椅子上。"
-		return "切木人（2）→ 到桌后角插线板那儿按 F 拔掉插头（绝缘，碰电没事）；然后木人、金属人走到桌沿抓住电线滑下椅子。"
+			return "切纸人（1）→ 走进风扇前那片风里 → 跳起来长按空格张开滑翔，让风把纸人送到椅子上。"
+		if not desk_vine:
+			return "切木人（2）→ 跨过带电电线（你绝缘，没事）到右边的盆栽 → 按 F 让藤翻过桌沿垂到椅面；顺手在插线板那儿按 F 拔掉插头。"
+		return "木人、金属人走到盆栽旁的藤边按 F，顺着藤滑到椅子上（金属人得等断电后才行）。"
 	if not latch_open and _in_box(chars[1].position):
 		return "切纸人（1）→ 走到右侧小门底下的门缝前 → 按 F 趴下钻出去。"
 	if not latch_open:
@@ -1390,9 +1399,8 @@ func _build_desk() -> void:
 	var cord := Color(0.16, 0.15, 0.14)
 	var pts: Array = [
 		Vector3(4.9, 0.06, -1.15), Vector3(L2_CORD_X, 0.05, -1.28), Vector3(L2_CORD_X, 0.05, 1.45),
-		Vector3(3.68, -0.14, 1.74), Vector3(3.30, -0.60, 2.55), Vector3(2.85, -0.92, 4.60),
-		Vector3(2.30, -0.97, 6.80), Vector3(2.00, -0.95, 8.20),
-		Vector3(2.70, -0.55, 5.20), Vector3(4.20, 0.02, 2.05), Vector3(5.00, 0.08, 1.30), Vector3(5.12, 0.09, 1.12),
+		Vector3(3.68, -0.16, 1.72), Vector3(3.95, -0.78, 1.86), Vector3(4.45, -0.55, 1.80),
+		Vector3(4.90, 0.02, 1.58), Vector3(5.12, 0.09, 1.12),
 	]
 	for i in range(pts.size() - 1):
 		_tube(_lvl, pts[i], pts[i + 1], 0.035, cord, "Cord%d" % i)
@@ -1400,25 +1408,60 @@ func _build_desk() -> void:
 	_add_box(_lvl, Vector3(L2_CORD_X, 0.06, 0.26), Vector3(0.09, 0.05, 0.16), Color(0.88, 0.58, 0.24), false, "CordBare")
 	_arc = _quad(_lvl, Vector3(L2_CORD_X, 0.16, 0.34), Vector2(0.5, 0.5), Vector3(-90, 0, 0), "tex_soft_dot", true, 0.75, "CordArc")
 
-	# —— 背景：同一间房的地板上，第一关的玩具箱 + 橙地毯（两关在同一个男孩房间里）——
+	# —— 背景：书桌上方那层搁板 = 第一关的舞台（玩具箱、小垫子、蜡笔画、皮球，两头的书当"墙"）——
 	var bg_card := Color(0.80, 0.60, 0.35)
-	_add_box(_lvl, Vector3(-2.6, -1.60, -5.6), Vector3(4.0, 2.2, 4.0), bg_card, false, "BgBoxBody")
-	var bg_lid := _add_box(_lvl, Vector3(-3.3, -0.36, -5.6), Vector3(4.2, 0.2, 4.2), Color(0.87, 0.69, 0.42), false, "BgBoxLid", true, 0.0, 0.55)
-	bg_lid.rotation_degrees = Vector3(0, 0, 3)
-	for cn in [Vector2(-4.5, -7.5), Vector2(-0.7, -7.5), Vector2(-4.5, -3.7), Vector2(-0.7, -3.7)]:
-		_add_box(_lvl, Vector3(cn.x, -0.5, cn.y), Vector3(0.1, 2.3, 0.1), bg_card.darkened(0.12), false, "BgBoxPost")
-	_add_box(_lvl, Vector3(-4.6, -2.675, 1.8), Vector3(3.2, 0.05, 2.6), Color(0.95, 0.62, 0.40), false, "BgRug")
-	_add_box(_lvl, Vector3(-4.6, -2.64, 1.3), Vector3(3.0, 0.02, 0.42), Color(0.98, 0.84, 0.66), false, "BgRugStripe")
-	_quad(_lvl, Vector3(-0.2, -2.685, -4.3), Vector2(2.4, 1.8), Vector3(-90, 18, 0), "tex_crayon", false, 1.0, "BgCrayon")
+	_add_box(_lvl, Vector3(0, 1.49, -1.80), Vector3(12.4, 0.22, 1.2), wood_dark, true, "ShelfBoard")
+	_add_box(_lvl, Vector3(-4.8, 1.10, -2.25), Vector3(0.18, 0.62, 0.9), wood_dark, false, "ShelfBracketL")
+	_add_box(_lvl, Vector3(4.8, 1.10, -2.25), Vector3(0.18, 0.62, 0.9), wood_dark, false, "ShelfBracketR")
+	_add_box(_lvl, Vector3(-2.4, 2.30, -1.95), Vector3(3.2, 1.4, 0.8), bg_card, false, "BgBoxBody")
+	var bg_lid := _add_box(_lvl, Vector3(-2.95, 3.06, -1.95), Vector3(3.4, 0.16, 0.9), Color(0.87, 0.69, 0.42), false, "BgBoxLid", true, 0.0, 0.6)
+	bg_lid.rotation_degrees = Vector3(0, 0, 2.5)
+	for cn in [Vector2(-3.94, -1.60), Vector2(-0.86, -1.60), Vector2(-3.94, -2.30), Vector2(-0.86, -2.30)]:
+		_add_box(_lvl, Vector3(cn.x, 2.30, cn.y), Vector3(0.09, 1.44, 0.09), bg_card.darkened(0.12), false, "BgBoxPost")
+	# 第一关的出口小垫子 + 蜡笔画 + 皮球
+	_add_box(_lvl, Vector3(0.75, 1.615, -1.72), Vector3(1.7, 0.03, 0.78), Color(0.95, 0.62, 0.40), false, "BgMat")
+	_add_box(_lvl, Vector3(0.75, 1.632, -1.86), Vector3(1.5, 0.012, 0.30), Color(0.98, 0.84, 0.66), false, "BgMatStripe")
+	_quad(_lvl, Vector3(2.45, 1.612, -1.86), Vector2(1.15, 0.86), Vector3(-90, 8, 0), "tex_crayon", false, 1.0, "BgCrayon")
 	var bg_ball := MeshInstance3D.new()
 	bg_ball.name = "BgBall"
 	var bgs := SphereMesh.new()
-	bgs.radius = 0.17
-	bgs.height = 0.34
+	bgs.radius = 0.16
+	bgs.height = 0.32
 	bg_ball.mesh = bgs
-	bg_ball.position = Vector3(-2.9, -2.53, 3.6)
+	bg_ball.position = Vector3(3.35, 1.76, -2.05)
 	bg_ball.material_override = _mat(Color(0.95, 0.55, 0.35), 0.55)
 	_lvl.add_child(bg_ball)
+	# 两头立着的书（第一关的"墙"）
+	var bcols2 := [Color(0.30, 0.45, 0.62), Color(0.80, 0.66, 0.30), Color(0.35, 0.52, 0.36), Color(0.62, 0.40, 0.58)]
+	for i in range(4):
+		var bx: float = [-5.6, -4.9, 4.6, 5.3][i]
+		var bh: float = [1.30, 1.05, 1.20, 1.38][i]
+		_add_box(_lvl, Vector3(bx, 1.60 + bh * 0.5, -1.85), Vector3(0.5, bh, 1.05), bcols2[i], false, "BgShelfBook%d" % i)
+	# 搁板的隐形边界（别从后面/两头掉下去）
+	_add_box(_lvl, Vector3(0, 2.6, -2.52), Vector3(12.4, 1.8, 0.2), Color(0.6, 0.45, 0.3), true, "ShelfBoundBack", false)
+	_add_box(_lvl, Vector3(-6.14, 2.3, -1.85), Vector3(0.3, 1.6, 1.4), wood_dark, true, "ShelfBoundL", false)
+	_add_box(_lvl, Vector3(6.14, 2.3, -1.85), Vector3(0.3, 1.6, 1.4), wood_dark, true, "ShelfBoundR", false)
+
+	# —— 桌上的小盆栽（在带电电线右侧）：木人在这儿长藤，藤翻过桌沿垂到椅面当梯子 ——
+	_add_box(_lvl, Vector3(L2_POT_POS.x, 0.15, L2_POT_POS.z), Vector3(0.46, 0.3, 0.46), Color(0.72, 0.40, 0.28), false, "DeskPot")
+	_add_box(_lvl, Vector3(L2_POT_POS.x, 0.31, L2_POT_POS.z), Vector3(0.38, 0.04, 0.38), Color(0.30, 0.22, 0.14), false, "DeskPotSoil")
+	_add_box(_lvl, Vector3(L2_POT_POS.x + 0.06, 0.42, L2_POT_POS.z - 0.04), Vector3(0.06, 0.2, 0.06), Color(0.36, 0.62, 0.28), false, "DeskSprout")
+	_desk_vine = Node3D.new()
+	_desk_vine.name = "DeskVine"
+	_desk_vine.position = L2_POT_POS + Vector3(0, 0.31, 0)
+	_lvl.add_child(_desk_vine)
+	var vpts: Array = [
+		Vector3(0, 0, 0), Vector3(0.05, 0.22, 0.10), Vector3(0.06, 0.12, 0.36),
+		Vector3(0.0, -0.12, 0.56), Vector3(-0.30, -0.62, 1.45), Vector3(-1.00, -1.00, 3.55),
+		Vector3(-1.62, -1.22, 5.30), Vector3(-2.05, -1.31, 6.30),
+	]
+	for i in range(vpts.size() - 1):
+		_tube(_desk_vine, vpts[i], vpts[i + 1], 0.05 if i < 2 else 0.04, Color(0.36, 0.62, 0.28), "DeskVineSeg%d" % i)
+	var dl1 := _add_box(_desk_vine, Vector3(0.70, 0.0, 0.55), Vector3(0.22, 0.03, 0.14), Color(0.44, 0.70, 0.32), false, "DeskVineLeafA")
+	dl1.rotation_degrees = Vector3(0, 26, 16)
+	var dl2 := _add_box(_desk_vine, Vector3(0.35, -0.80, 2.6), Vector3(0.20, 0.03, 0.13), Color(0.44, 0.70, 0.32), false, "DeskVineLeafB")
+	dl2.rotation_degrees = Vector3(0, -30, -12)
+	_desk_vine.visible = false
 
 	# —— 男孩的痕迹：桌上摊开的涂鸦本 + 铅笔 + 橡皮 ——
 	_add_box(_lvl, Vector3(-2.2, 0.03, -0.4), Vector3(1.9, 0.05, 1.25), Color(0.96, 0.93, 0.84), false, "Notebook")
@@ -1481,33 +1524,107 @@ func _check_l2(delta: float) -> void:
 
 # ---------- 第二关：互动 ----------
 func _interact_l2(c) -> void:
-	var pxz := Vector2(c.position.x, c.position.z)
-	# 抽屉缝（纸人专属）
-	if not drawer_open and c.position.y < 0.5 and pxz.distance_to(L2_DRAWER_ANCHOR) <= 1.15:
-		if c.kind == 1:
-			_crawl_drawer(c)
-		else:
-			_knock(c, "%s太厚了，钻不进这道抽屉缝" % c.char_name)
+	var p: Vector3 = c.position
+	var pxz := Vector2(p.x, p.z)
+	if p.y > 0.6:
+		return                                    # 还在搁板上（第一关那层）
+	var best: String = ""
+	var best_d: float = 999.0
+	var d: float = pxz.distance_to(L2_DRAWER_ANCHOR)
+	if d <= 1.15 and d < best_d and not drawer_open:
+		best = "drawer"; best_d = d
+	d = pxz.distance_to(L2_TAKE_ANCHOR)
+	if d <= 0.95 and d < best_d and drawer_open and not battery_in:
+		best = "take"; best_d = d
+	d = pxz.distance_to(Vector2(L2_GAP_POS.x, L2_GAP_POS.z))
+	if d <= 1.05 and d < best_d:
+		best = "gap"; best_d = d
+	d = pxz.distance_to(L2_PLUG_POS)
+	if d <= 1.0 and d < best_d:
+		best = "plug"; best_d = d
+	d = pxz.distance_to(Vector2(L2_POT_POS.x, L2_POT_POS.z))
+	if d <= 1.05 and d < best_d and not desk_vine:
+		best = "pot"; best_d = d
+	d = pxz.distance_to(L2_VINE_ANCHOR)
+	if d <= 0.9 and d < best_d and desk_vine:
+		best = "vine"; best_d = d
+	match best:
+		"drawer":
+			if c.kind == 1:
+				_crawl_drawer(c)
+			else:
+				_knock(c, "%s太厚了，钻不进这道抽屉缝" % c.char_name)
+		"take":
+			_take_battery(c)
+		"gap":
+			if not battery_in:
+				_toast("线头凉凉的——什么反应都没有", 1.8)
+			else:
+				_gap_action(c)
+		"plug":
+			_plug_action(c)
+		"pot":
+			if c.kind == 2:
+				_grow_desk_vine()
+			else:
+				_toast("土没反应——好像只有木人认得它", 1.8)
+		"vine":
+			_vine_action(c)
+
+## 木人让盆栽的藤翻过桌沿、垂到椅面（下桌的梯子）
+func _grow_desk_vine() -> void:
+	if desk_vine:
 		return
-	# 抽屉开了：从托盘里取电池（谁都可以，装进电池盒）
-	if drawer_open and not battery_in and c.position.y < 0.5 and pxz.distance_to(L2_TAKE_ANCHOR) <= 0.95:
-		_take_battery(c)
+	desk_vine = true
+	audio.play("grow", 1.0, -3.0)
+	_desk_vine.visible = true
+	_desk_vine.scale = Vector3(0.02, 0.02, 0.02)
+	_tween = create_tween()
+	_tween.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	_tween.tween_property(_desk_vine, "scale", Vector3.ONE, 0.8)
+	_toast("盆栽的藤翻过桌沿，垂到了椅面上", 2.6)
+
+func _vine_action(c) -> void:
+	match c.kind:
+		1:
+			_toast("这么细的藤，纸人抓不住——她一跳就飘了", 2.2)
+		2:
+			_slide_vine(c)
+		_:
+			_slide_vine(c)
+
+func _slide_vine(c) -> void:
+	if busy:
 		return
-	# 断口
-	if pxz.distance_to(Vector2(L2_GAP_POS.x, L2_GAP_POS.z)) <= 1.05 and c.position.y < 0.5:
-		if not battery_in:
-			_toast("线头凉凉的——什么反应都没有", 1.8)
-			return
-		_gap_action(c)
-		return
-	# 插线板 / 插头
-	if pxz.distance_to(L2_PLUG_POS) <= 1.0 and c.position.y < 0.5:
-		_plug_action(c)
-		return
-	# 桌沿的滑索（电线）
-	if pxz.distance_to(L2_ROPE_ANCHOR) <= 0.85 and c.position.y < 0.5:
-		_rope_action(c)
-		return
+	busy = true
+	c.frozen = true
+	c.velocity = Vector3.ZERO
+	c.scripted_pose = true
+	c.facing = 0.0                       # 面朝 +z（滑下去的方向）
+	c.model.rotation = Vector3(deg_to_rad(8.0), 0.0, 0.0)
+	audio.play("climb", float(AudioScript.CHAR_PITCH.get(c.kind, 1.0)), -4.0)
+	# 吊在藤上左右晃（代入感）
+	_wiggle = create_tween().set_loops(0)
+	_wiggle.set_trans(Tween.TRANS_SINE)
+	_wiggle.tween_property(c.model, "rotation:z", 0.24, 0.24)
+	_wiggle.tween_property(c.model, "rotation:z", -0.24, 0.48)
+	_wiggle.tween_property(c.model, "rotation:z", 0.24, 0.24)
+	_tween = create_tween()
+	_tween.tween_property(c, "position", Vector3(4.02, -0.28, 1.78), 0.26).set_trans(Tween.TRANS_SINE)
+	_tween.tween_property(c, "position", Vector3(3.86, -0.78, 2.45), 0.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	_tween.tween_property(c, "position", Vector3(3.15, -1.08, 4.10), 0.52).set_trans(Tween.TRANS_SINE)
+	_tween.tween_property(c, "position", Vector3(2.45, -1.16, 6.10), 0.46).set_trans(Tween.TRANS_SINE)
+	_tween.tween_property(c, "position", L2_VINE_END, 0.40).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_tween.finished.connect(_on_vine_done.bind(c))
+
+func _on_vine_done(c) -> void:
+	if _wiggle != null and _wiggle.is_valid():
+		_wiggle.kill()
+	if c.model != null:
+		c.model.rotation = Vector3(0.0, c.facing, 0.0)
+	c.scripted_pose = false
+	audio.play("land", float(AudioScript.CHAR_PITCH.get(c.kind, 1.0)), -8.0)
+	_on_action_done(c)
 
 func _crawl_drawer(c) -> void:
 	if busy:
@@ -1650,50 +1767,6 @@ func _set_plugged(v: bool) -> void:
 		_arc.visible = v
 	if _plug != null:
 		_plug.position = _plug_home if v else _plug_home + Vector3(-0.12, 0.26, 0.42)
-
-func _rope_action(c) -> void:
-	match c.kind:
-		1:
-			_toast("这么细的线，纸人抓不住——她一跳就飘了", 2.2)
-		2:
-			_slide_rope(c)                         # 木人绝缘：带着电也能抓，但得先拔插头才能让金属人下去
-		3:
-			if plugged:
-				_shock_metal(c, "电顺着电线爬到金属人身上了")
-			else:
-				_slide_rope(c)
-
-func _slide_rope(c) -> void:
-	if busy:
-		return
-	busy = true
-	c.frozen = true
-	c.velocity = Vector3.ZERO
-	c.scripted_pose = true
-	c.facing = 0.0                       # 面朝 +z（滑下去的方向）
-	c.model.rotation = Vector3(deg_to_rad(8.0), 0.0, 0.0)
-	audio.play("climb", float(AudioScript.CHAR_PITCH.get(c.kind, 1.0)), -4.0)
-	# 吊在电线上左右晃（代入感）
-	_wiggle = create_tween().set_loops(0)
-	_wiggle.set_trans(Tween.TRANS_SINE)
-	_wiggle.tween_property(c.model, "rotation:z", 0.24, 0.24)
-	_wiggle.tween_property(c.model, "rotation:z", -0.24, 0.48)
-	_wiggle.tween_property(c.model, "rotation:z", 0.24, 0.24)
-	_tween = create_tween()
-	_tween.tween_property(c, "position", Vector3(3.66, -0.26, 1.92), 0.26).set_trans(Tween.TRANS_SINE)
-	_tween.tween_property(c, "position", Vector3(3.25, -0.72, 3.05), 0.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	_tween.tween_property(c, "position", Vector3(2.72, -0.95, 5.25), 0.52).set_trans(Tween.TRANS_SINE)
-	_tween.tween_property(c, "position", L2_ROPE_END, 0.44).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	_tween.finished.connect(_on_rope_done.bind(c))
-
-func _on_rope_done(c) -> void:
-	if _wiggle != null and _wiggle.is_valid():
-		_wiggle.kill()
-	if c.model != null:
-		c.model.rotation = Vector3(0.0, c.facing, 0.0)
-	c.scripted_pose = false
-	audio.play("land", float(AudioScript.CHAR_PITCH.get(c.kind, 1.0)), -8.0)
-	_on_action_done(c)
 
 func _shock_paper(c, msg: String) -> void:
 	if busy:
