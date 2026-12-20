@@ -96,10 +96,10 @@ func _run() -> void:
 	# 1.9 音频：总管就绪 / 11 个 SFX + BGM 都在 / 静音开关
 	_ok(main.audio != null, "音频总管已建立")
 	var have := 0
-	for nm in ["switch", "jump", "land", "glide", "slip", "grow", "climb", "plate", "gate", "win", "reset"]:
+	for nm in ["switch", "jump", "land", "glide", "slip", "grow", "climb", "plate", "gate", "win", "reset", "shock", "fan"]:
 		if main.audio.has_stream(nm):
 			have += 1
-	_ok(have == 11, "11 个 SFX 已加载 (%d/11)" % have)
+	_ok(have == 13, "13 个 SFX 已加载 (%d/13)" % have)
 	_ok(ResourceLoader.exists("res://assets/audio/bgm_toybox.wav"), "BGM 已就位")
 	main.audio.toggle_mute()
 	main.audio.play("switch")
@@ -108,8 +108,8 @@ func _run() -> void:
 	_ok(not main.audio.muted, "M → 恢复")
 
 	# 1.10 美术氛围：光柱 / 尘埃 / 蜡笔画 / TOYS 标签都在
-	_ok(main.get_node_or_null("BeamA") != null and main.get_node_or_null("BeamPool") != null, "光柱 + 地面光斑存在")
-	_ok(main.get_node_or_null("Dust") != null and main.get_node_or_null("CrayonSheet") != null and main.get_node_or_null("ToysLabel") != null, "尘埃 + 蜡笔画 + TOYS 标签存在")
+	_ok(main._lvl.get_node_or_null("BeamA") != null and main._lvl.get_node_or_null("BeamPool") != null, "光柱 + 地面光斑存在")
+	_ok(main._lvl.get_node_or_null("Dust") != null and main._lvl.get_node_or_null("CrayonSheet") != null and main._lvl.get_node_or_null("ToysLabel") != null, "尘埃 + 蜡笔画 + TOYS 标签存在")
 
 	# 1.11 镜头：能拉更近（DIST_MIN≤3.5）/ 双指手势缩放 / C 切换跟随镜头
 	var rig2 = main.cam_rig
@@ -239,7 +239,7 @@ func _run() -> void:
 	await process_frame
 	main.try_interact()
 	_ok(main.vine_grown, "木人在门内侧土堆长出藤")
-	_ok(main.get_node("Vine").get_child_count() >= 8, "藤有茎 + 两个箍（%d 段）" % main.get_node("Vine").get_child_count())
+	_ok(main._lvl.get_node("Vine").get_child_count() >= 8, "藤有茎 + 两个箍（%d 段）" % main._lvl.get_node("Vine").get_child_count())
 	main.set_active(3)
 	metal.position = Vector3(-4.3, 0.3, -1.95)
 	await process_frame

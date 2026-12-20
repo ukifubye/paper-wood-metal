@@ -47,6 +47,12 @@ var dist_desired := DIST
 var mode: int = MODE_GLOBAL         # MODE_GLOBAL / MODE_FOLLOW（C 键切换）
 var follow: Node3D = null           # 跟随模式下跟的角色（main 每帧喂进来）
 var _saved := {}                    # 进跟随前存下的全局机位（回全局时还原）
+# 「本关的家」：reset_view / 平移范围都按它走（不同关卡机位不同，由 main 调 set_home 设置）
+var home_target: Vector3 = TARGET
+var home_pitch: float = PITCH_DEG
+var home_dist: float = DIST
+var pan_x: Vector2 = Vector2(PAN_X_MIN, PAN_X_MAX)
+var pan_z: Vector2 = Vector2(PAN_Z_MIN, PAN_Z_MAX)
 
 var _left_dragging := false
 var _left_drag_moved := 0.0
@@ -156,8 +162,28 @@ func pan_drag(rel: Vector2) -> void:
 	_clamp_target()
 
 func _clamp_target() -> void:
-	target_desired.x = clampf(target_desired.x, PAN_X_MIN, PAN_X_MAX)
-	target_desired.z = clampf(target_desired.z, PAN_Z_MIN, PAN_Z_MAX)
+	target_desired.x = clampf(target_desired.x, pan_x.x, pan_x.y)
+	target_desired.z = clampf(target_desired.z, pan_z.x, pan_z.y)
+
+## 设置本关的默认机位（关卡切换时由 main 调用）；立刻生效（含阻尼值）。
+func set_home(t: Vector3, pitch_deg: float, dist: float, px: Vector2 = Vector2(PAN_X_MIN, PAN_X_MAX), pz: Vector2 = Vector2(PAN_Z_MIN, PAN_Z_MAX)) -> void:
+	home_target = t
+	home_pitch = pitch_deg
+	home_dist = dist
+	pan_x = px
+	pan_z = pz
+	target = t
+	target_desired = t
+	pitch = pitch_deg
+	pitch_desired = pitch_deg
+	dist = dist
+	dist_desired = dist
+	yaw = 0.0
+	yaw_desired = 0.0
+	mode = MODE_GLOBAL
+	follow = null
+	_saved = {}
+	apply()
 
 func on_drag_button(button: int, pressed: bool) -> void:
 	if pressed:
@@ -180,10 +206,10 @@ func reset_view() -> void:
 	mode = MODE_GLOBAL
 	follow = null
 	_saved = {}
-	target_desired = TARGET
+	target_desired = home_target
 	yaw_desired = 0.0
-	pitch_desired = PITCH_DEG
-	dist_desired = DIST
+	pitch_desired = home_pitch
+	dist_desired = home_dist
 
 ## C：切换镜头模式 —— 全局（默认，绕房间中心旋转）↔ 从后方跟随当前角色。
 ## 进跟随时：记住全局机位，切到「近一点的第三人称」（俯仰 26°、距离 5.0，yaw 沿用当前值 → 就是「在角色身后」）。

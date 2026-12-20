@@ -35,6 +35,22 @@ const TIP_TOTAL := 4
 const EXIT_MIN := Vector2(3.4, 0.3)
 const EXIT_MAX := Vector2(6.6, 2.9)
 
+# ================= 第二关：书桌（电与风） =================
+const L2_DRAWER_ANCHOR := Vector2(-3.6, 1.15)   # 抽屉缝前（桌面上）
+const L2_TAKE_ANCHOR := Vector2(-3.6, 1.32)     # 从拉开的抽屉托盘里取电池
+const L2_BATTERY_BOX_POS := Vector3(-1.9, 0.06, -0.9)
+const L2_GAP_POS := Vector3(-0.67, 0.0, -1.04)  # 断口：金属人站这儿搭线
+const L2_FAN_POS := Vector3(0.6, 0.0, -1.25)
+const L2_PLUG_POS := Vector2(5.3, 1.05)         # 插线板（带电电线右侧）
+const L2_ROPE_ANCHOR := Vector2(3.6, 1.35)      # 电线翻下桌沿的地方（滑索入口）
+const L2_ROPE_END := Vector3(1.8, -1.0, 3.5)   # 滑到椅面的落点
+const L2_CORD_X := 3.6                          # 带电电线横在桌面上的那条线
+const L2_WIND_MIN := Vector3(-0.3, -0.4, -0.6)  # 风区
+const L2_WIND_MAX := Vector3(1.5, 2.4, 4.4)
+const L2_EXIT_MIN := Vector2(-0.25, 3.1)
+const L2_EXIT_MAX := Vector2(2.05, 5.3)
+const L2_SPAWN := {1: Vector3(-5.0, 0.0, 0.5), 2: Vector3(-4.4, 0.0, -0.2), 3: Vector3(-3.9, 0.0, 0.8)}
+
 const HELP_COMPACT := "WASD 移动 · 空格 跳（纸人长按滑翔）· F 互动 · 1/2/3 切换 · R 重置 · H 提示 · F1 键位/视角"
 const HELP_FULL := "WASD 移动 · 空格 跳（纸人长按滑翔）· F 互动 · 1/2/3 切换 · R 重置 · H 提示 · Esc 关提示\n视角：长按 Q/E 旋转 · 左键拖动 转/俯仰 · 右键拖动平移 · 滚轮/双指 缩放 · Z/X 俯仰 · C 镜头模式 · V 复位 · M 静音 · F1 收起提示"
 
@@ -69,6 +85,13 @@ var last_toast: String = ""          # 最近一条反馈（测试/调试用）
 var tips_unlocked: int = 0           # 已解锁的提示层数（0 = 还没点开过）
 var tips_open: bool = false
 var help_open: bool = false
+var level: int = 1
+# —— 第二关状态 ——
+var plugged: bool = true            # 台灯插头还插着（电线带电）
+var drawer_open: bool = false       # 抽屉被纸人从里面顶开了
+var battery_in: bool = false        # 电池装进电池盒
+var circuit_on: bool = false        # 金属人正搭在断口上导电
+var fan_on: bool = false            # 风扇在转（= 起风）
 
 var _tween: Tween
 var _wiggle: Tween
@@ -85,6 +108,22 @@ var _latch_warned: bool = false
 var _light_cd: float = 0.0
 var _light_prev: Dictionary = {1: false, 2: false}
 var _toast_left: float = 0.0
+var _lvl: Node3D
+var _shock_cd: Dictionary = {1: 0.0, 2: 0.0, 3: 0.0}
+var _wind_prev: Dictionary = {2: false, 3: false}
+var _drawer: Node3D
+var _drawer_tray: Node3D
+var _battery: Node3D
+var _fan_blades: Node3D
+var _fan_dust: CPUParticles3D
+var _wind_beam: MeshInstance3D
+var _lamp_light: OmniLight3D
+var _gap_spark: MeshInstance3D
+var _arc: MeshInstance3D
+var _plug: Node3D
+var _plug_home: Vector3
+var _win_title: Label
+var _win_sub: Label
 var _hud_status: Label
 var _hud_help: Label
 var _toast_lbl: Label
@@ -105,13 +144,92 @@ func _ready() -> void:
 	audio.name = "Audio"
 	add_child(audio)
 	_build_env_and_camera()
-	_build_room()
-	_build_toybox()
-	_build_vine()
-	_build_props()
-	_build_atmosphere()
+	_lvl = Node3D.new()
+	_lvl.name = "Level"
+	add_child(_lvl)
 	_build_chars()
 	_build_hud()
+	goto_level(1)
+
+# ---------- 关卡切换 ----------
+func _spawn_of(k: int) -> Vector3:
+	if level == 2:
+		return L2_SPAWN.get(k, Vector3(-4.6, 0.0, 0.4))
+	return CHAR_DEFS[k]["spawn"]
+
+func _reset_level_state() -> void:
+	busy = false
+	won = false
+	vine_grown = false
+	gate_open = false
+	plate_pressed = false
+	latch_open = false
+	gate_propped = false
+	last_toast = ""
+	_toast_left = 0.0
+	if _toast_lbl != null:
+		_toast_lbl.text = ""
+		_toast_lbl.modulate.a = 1.0
+	_rattle_cd = 0.0
+	_latch_warned = false
+	_light_cd = 0.0
+	_light_prev = {1: false, 2: false}
+	plugged = true
+	drawer_open = false
+	battery_in = false
+	circuit_on = false
+	fan_on = false
+	_shock_cd = {1: 0.0, 2: 0.0, 3: 0.0}
+	_wind_prev = {2: false, 3: false}
+	_hinge = null
+	_vine_root = null
+	_latch = null
+	_latch_fallen = null
+	_plate = null
+	_drawer = null
+	_drawer_tray = null
+	_battery = null
+	_fan_blades = null
+	_fan_dust = null
+	_wind_beam = null
+	_lamp_light = null
+	_gap_spark = null
+	_arc = null
+	_plug = null
+
+## 进第 n 关（重建场景 + 复位状态 + 角色回出生点）。reset_room 也走这里。
+func goto_level(n: int) -> void:
+	level = n
+	for ch in _lvl.get_children():
+		_lvl.remove_child(ch)
+		ch.queue_free()
+	_reset_level_state()
+	if n == 1:
+		_build_room()
+		_build_toybox()
+		_build_vine()
+		_build_props()
+		_build_atmosphere()
+		cam_rig.set_home(CameraRig.TARGET, CameraRig.PITCH_DEG, CameraRig.DIST)
+	else:
+		_build_desk()
+		cam_rig.set_home(Vector3(0.5, -0.3, 0.9), 42.0, 18.0, Vector2(-3.2, 5.0), Vector2(-1.6, 3.0))
+	_win_layer.visible = false
+	tips_unlocked = 0
+	if tips_open:
+		_close_tips()
+	if audio != null:
+		audio.set_gliding(false)
+		audio.set_fan(false)
+	for key in chars:
+		var c = chars[key]
+		c.frozen = false
+		c.scripted_pose = false
+		c.in_wind = false
+		c.velocity = Vector3.ZERO
+		c.scale = Vector3.ONE
+		c.position = _spawn_of(key)
+		c.reset_anim()
 	set_active(1, true)
 	_update_hud()
 
@@ -216,55 +334,55 @@ func _build_env_and_camera() -> void:
 # ---------- 房间 ----------
 func _build_room() -> void:
 	# 地板：碰撞用一整块隐形板；可见的是 8 条木地板条（贴 tex_wood_floor，每条板取贴图 1/4 高 = 一块板）
-	_add_box(self, Vector3(0, -0.25, 0), Vector3(18, 0.5, 12), Color(0.78, 0.62, 0.45), true, "Floor", false)
+	_add_box(_lvl, Vector3(0, -0.25, 0), Vector3(18, 0.5, 12), Color(0.78, 0.62, 0.45), true, "Floor", false)
 	for i in range(8):
 		var z: float = -6.0 + 0.75 + i * 1.5
-		_add_box(self, Vector3(0, -0.155, z), Vector3(18, 0.31, 1.5), Color(1, 1, 1), false, "FloorPlank%d" % i,
+		_add_box(_lvl, Vector3(0, -0.155, z), Vector3(18, 0.31, 1.5), Color(1, 1, 1), false, "FloorPlank%d" % i,
 			true, 0.0, 1.0, "tex_wood_floor", Vector2(3.0, 0.25), Vector2(0.13 * i, 0.25 * (i % 4)))
 	# 墙裙（踢脚线）：贴着边界内侧一圈，把地板「框」成一块微缩景底座（不参与碰撞，藏在边界碰撞体内）
 	var skirt := Color(0.93, 0.88, 0.80)
-	_add_box(self, Vector3(-9.06, 0.18, 0), Vector3(0.12, 0.36, 12.0), skirt, false, "SkirtL")
-	_add_box(self, Vector3(9.06, 0.18, 0), Vector3(0.12, 0.36, 12.0), skirt, false, "SkirtR")
-	_add_box(self, Vector3(0, 0.18, -6.06), Vector3(18.0, 0.36, 0.12), skirt, false, "SkirtB")
-	_add_box(self, Vector3(0, 0.18, 6.06), Vector3(18.0, 0.36, 0.12), skirt, false, "SkirtF")
+	_add_box(_lvl, Vector3(-9.06, 0.18, 0), Vector3(0.12, 0.36, 12.0), skirt, false, "SkirtL")
+	_add_box(_lvl, Vector3(9.06, 0.18, 0), Vector3(0.12, 0.36, 12.0), skirt, false, "SkirtR")
+	_add_box(_lvl, Vector3(0, 0.18, -6.06), Vector3(18.0, 0.36, 0.12), skirt, false, "SkirtB")
+	_add_box(_lvl, Vector3(0, 0.18, 6.06), Vector3(18.0, 0.36, 0.12), skirt, false, "SkirtF")
 	# 隐形边界墙
-	_add_box(self, Vector3(-9.25, 2.0, 0), Vector3(0.5, 4.0, 12.5), Color(0.5, 0.5, 0.5), true, "BoundL", false)
-	_add_box(self, Vector3(9.25, 2.0, 0), Vector3(0.5, 4.0, 12.5), Color(0.5, 0.5, 0.5), true, "BoundR", false)
-	_add_box(self, Vector3(0, 2.0, -6.25), Vector3(18.5, 4.0, 0.5), Color(0.5, 0.5, 0.5), true, "BoundB", false)
-	_add_box(self, Vector3(0, 2.0, 6.25), Vector3(18.5, 4.0, 0.5), Color(0.5, 0.5, 0.5), true, "BoundF", false)
+	_add_box(_lvl, Vector3(-9.25, 2.0, 0), Vector3(0.5, 4.0, 12.5), Color(0.5, 0.5, 0.5), true, "BoundL", false)
+	_add_box(_lvl, Vector3(9.25, 2.0, 0), Vector3(0.5, 4.0, 12.5), Color(0.5, 0.5, 0.5), true, "BoundR", false)
+	_add_box(_lvl, Vector3(0, 2.0, -6.25), Vector3(18.5, 4.0, 0.5), Color(0.5, 0.5, 0.5), true, "BoundB", false)
+	_add_box(_lvl, Vector3(0, 2.0, 6.25), Vector3(18.5, 4.0, 0.5), Color(0.5, 0.5, 0.5), true, "BoundF", false)
 
 # ---------- 玩具箱 ----------
 func _build_toybox() -> void:
 	var card := Color(0.80, 0.60, 0.35)
 	var lid_col := Color(0.87, 0.69, 0.42)
 	# 箱底（顶面 y=0.3）
-	_add_box(self, Vector3(-3.0, 0.15, -0.5), Vector3(4.0, 0.3, 4.0), Color(1, 1, 1), true, "BoxFloor", true, 0.0, 1.0, "tex_cardboard", Vector2(1.6, 0.9))
+	_add_box(_lvl, Vector3(-3.0, 0.15, -0.5), Vector3(4.0, 0.3, 4.0), Color(1, 1, 1), true, "BoxFloor", true, 0.0, 1.0, "tex_cardboard", Vector2(1.6, 0.9))
 	# 四面墙 = 微缩景剖面（diorama cutaway）：可见的是矮唇（0.36 高）+ 四角细立柱撑住箱盖，
 	# 碰撞仍是 2.2 高的隐形墙 → 镜头转 90°/180°/-90° 后也能看清箱内（可旋转视角的前提）
 	var lip_h := 0.36
-	_add_box(self, Vector3(-3.0, 1.4, -2.625), Vector3(4.5, WALL_H, 0.25), card, true, "WallBackCollider", false)
-	_add_box(self, Vector3(-3.0, 0.48, -2.625), Vector3(4.5, lip_h, 0.25), card, false, "WallBackLip", true, 0.0, 1.0, "tex_cardboard", Vector2(2.0, 0.6))
-	_add_box(self, Vector3(-5.125, 1.4, -0.5), Vector3(0.25, WALL_H, 4.5), card, true, "WallLeftCollider", false)
-	_add_box(self, Vector3(-5.125, 0.48, -0.5), Vector3(0.25, lip_h, 4.5), card, false, "WallLeftLip", true, 0.0, 1.0, "tex_cardboard", Vector2(2.0, 0.6))
+	_add_box(_lvl, Vector3(-3.0, 1.4, -2.625), Vector3(4.5, WALL_H, 0.25), card, true, "WallBackCollider", false)
+	_add_box(_lvl, Vector3(-3.0, 0.48, -2.625), Vector3(4.5, lip_h, 0.25), card, false, "WallBackLip", true, 0.0, 1.0, "tex_cardboard", Vector2(2.0, 0.6))
+	_add_box(_lvl, Vector3(-5.125, 1.4, -0.5), Vector3(0.25, WALL_H, 4.5), card, true, "WallLeftCollider", false)
+	_add_box(_lvl, Vector3(-5.125, 0.48, -0.5), Vector3(0.25, lip_h, 4.5), card, false, "WallLeftLip", true, 0.0, 1.0, "tex_cardboard", Vector2(2.0, 0.6))
 	# 右墙分两段，中间留给“右侧小门”（z -1.2 .. 0.2）
-	_add_box(self, Vector3(-0.875, 1.4, -1.9125), Vector3(0.25, WALL_H, 1.425), card, true, "WallRightBackCollider", false)
-	_add_box(self, Vector3(-0.875, 0.48, -1.9125), Vector3(0.25, lip_h, 1.425), card, false, "WallRightBackLip", true, 0.0, 1.0, "tex_cardboard", Vector2(2.0, 0.6))
-	_add_box(self, Vector3(-0.875, 1.4, 0.9125), Vector3(0.25, WALL_H, 1.425), card, true, "WallRightFrontCollider", false)
-	_add_box(self, Vector3(-0.875, 0.48, 0.9125), Vector3(0.25, lip_h, 1.425), card, false, "WallRightFrontLip", true, 0.0, 1.0, "tex_cardboard", Vector2(2.0, 0.6))
-	_add_box(self, Vector3(-3.0, 1.4, 1.625), Vector3(4.5, WALL_H, 0.25), card, true, "WallFrontCollider", false)
-	_add_box(self, Vector3(-3.0, 0.48, 1.625), Vector3(4.5, lip_h, 0.25), card, false, "WallFrontLip", true, 0.0, 1.0, "tex_cardboard", Vector2(2.0, 0.6))
+	_add_box(_lvl, Vector3(-0.875, 1.4, -1.9125), Vector3(0.25, WALL_H, 1.425), card, true, "WallRightBackCollider", false)
+	_add_box(_lvl, Vector3(-0.875, 0.48, -1.9125), Vector3(0.25, lip_h, 1.425), card, false, "WallRightBackLip", true, 0.0, 1.0, "tex_cardboard", Vector2(2.0, 0.6))
+	_add_box(_lvl, Vector3(-0.875, 1.4, 0.9125), Vector3(0.25, WALL_H, 1.425), card, true, "WallRightFrontCollider", false)
+	_add_box(_lvl, Vector3(-0.875, 0.48, 0.9125), Vector3(0.25, lip_h, 1.425), card, false, "WallRightFrontLip", true, 0.0, 1.0, "tex_cardboard", Vector2(2.0, 0.6))
+	_add_box(_lvl, Vector3(-3.0, 1.4, 1.625), Vector3(4.5, WALL_H, 0.25), card, true, "WallFrontCollider", false)
+	_add_box(_lvl, Vector3(-3.0, 0.48, 1.625), Vector3(4.5, lip_h, 0.25), card, false, "WallFrontLip", true, 0.0, 1.0, "tex_cardboard", Vector2(2.0, 0.6))
 	# 四角细立柱（撑住箱盖的“展示盒框架”，不参与碰撞）
 	for cn in [Vector2(-4.97, -2.47), Vector2(-1.03, -2.47), Vector2(-4.97, 1.47), Vector2(-1.03, 1.47)]:
-		_add_box(self, Vector3(cn.x, 1.46, cn.y), Vector3(0.1, 2.32, 0.1), card.darkened(0.12), false, "BoxPost")
+		_add_box(_lvl, Vector3(cn.x, 1.46, cn.y), Vector3(0.1, 2.32, 0.1), card.darkened(0.12), false, "BoxPost")
 	# 箱盖：盖住 x -5.8 .. -1.6，右边留 0.6 宽的缝（x -1.6 .. -1.0）
 	# 半透明（alpha 0.32），让俯视镜头能看见箱内三只（灰盒可读性）
-	_add_box(self, Vector3(-3.7, 2.61, -0.5), Vector3(4.2, 0.22, 4.2), lid_col, true, "Lid", true, 0.0, 0.32)
+	_add_box(_lvl, Vector3(-3.7, 2.61, -0.5), Vector3(4.2, 0.22, 4.2), lid_col, true, "Lid", true, 0.0, 0.32)
 
 	# 右侧小门（铰链在底边）：一开始关着，金属人踩压力板后向外翻下变成斜坡（绕 Z 轴）
 	_hinge = Node3D.new()
 	_hinge.name = "GateHinge"
 	_hinge.position = Vector3(-0.88, 0.2, -0.5)
-	add_child(_hinge)
+	_lvl.add_child(_hinge)
 	# 门板底边在 y=0.56（比箱底 0.30 高 0.26）→ 底下一道「门缝」，只有纸人能趴下钻过去
 	_add_box(_hinge, Vector3(0, 1.28, 0), Vector3(0.22, 1.84, 1.4), Color(1, 1, 1), true, "GatePanel", true, 0.0, 1.0, "tex_wood_floor", Vector2(0.5, 1.0))
 	_add_box(_hinge, Vector3(0.13, 1.28, 0.45), Vector3(0.08, 0.16, 0.16), Color(0.35, 0.25, 0.14), false, "GateKnob")
@@ -274,7 +392,7 @@ func _build_toybox() -> void:
 	_latch = _add_box(_hinge, Vector3(0.18, 0.52, 0.22), Vector3(0.07, 0.12, 0.36), Color(0.45, 0.32, 0.18), false, "LatchBolt")
 	_latch_home = _latch.position
 	_add_box(_latch, Vector3(0, 0, -0.21), Vector3(0.085, 0.135, 0.07), Color(0.86, 0.26, 0.2), false, "LatchTip")
-	_add_box(self, Vector3(-0.70, 0.72, 0.30), Vector3(0.13, 0.22, 0.14), Color(0.50, 0.36, 0.2), false, "LatchChock")
+	_add_box(_lvl, Vector3(-0.70, 0.72, 0.30), Vector3(0.13, 0.22, 0.14), Color(0.50, 0.36, 0.2), false, "LatchChock")
 
 	# 箱内补光：俯视镜头下让箱里三只看得清（不然阴影里全糊成一片棕）
 	var box_light := OmniLight3D.new()
@@ -283,14 +401,14 @@ func _build_toybox() -> void:
 	box_light.omni_range = 6.0
 	box_light.light_energy = 1.8
 	box_light.light_color = Color(1.0, 0.95, 0.85)
-	add_child(box_light)
+	_lvl.add_child(box_light)
 
 # ---------- 藤梯（初始隐藏） ----------
 func _build_vine() -> void:
 	_vine_root = Node3D.new()
 	_vine_root.name = "Vine"
 	_vine_root.position = SOIL_POS
-	add_child(_vine_root)
+	_lvl.add_child(_vine_root)
 	var green := Color(0.36, 0.62, 0.28)
 	# 藤从土里长出来 → 顺着门框爬上去 → 再绕回门轴、把门轴缠死（门落下去就弹不回来）
 	var pts: Array = [
@@ -338,19 +456,19 @@ func _vine_seg(a: Vector3, b: Vector3, r: float, col: Color, nm: String) -> Mesh
 
 # ---------- 道具：土堆 / 压力板 / 出口地毯 ----------
 func _build_props() -> void:
-	_add_box(self, Vector3(SOIL_POS.x, 0.33, SOIL_POS.z), Vector3(0.9, 0.06, 0.9), Color(0.35, 0.25, 0.15), false, "Soil")
+	_add_box(_lvl, Vector3(SOIL_POS.x, 0.33, SOIL_POS.z), Vector3(0.9, 0.06, 0.9), Color(0.35, 0.25, 0.15), false, "Soil")
 	# 压力板 = 深色底框（磨出来的「这里被踩过」的痕迹）+ 可下沉的黄色面板
-	_add_box(self, Vector3(PLATE_POS.x, 0.312, PLATE_POS.z), Vector3(1.1, 0.024, 1.1), Color(0.50, 0.37, 0.17), false, "PlateRim")
-	_plate = _add_box(self, Vector3(PLATE_POS.x, 0.345, PLATE_POS.z), Vector3(0.9, 0.05, 0.9), Color(0.95, 0.78, 0.3), false, "Plate")
+	_add_box(_lvl, Vector3(PLATE_POS.x, 0.312, PLATE_POS.z), Vector3(1.1, 0.024, 1.1), Color(0.50, 0.37, 0.17), false, "PlateRim")
+	_plate = _add_box(_lvl, Vector3(PLATE_POS.x, 0.345, PLATE_POS.z), Vector3(0.9, 0.05, 0.9), Color(0.95, 0.78, 0.3), false, "Plate")
 	_plate_home = _plate.position
 	# 插销拔掉后掉在门外地上的样子（初始隐藏）
-	_latch_fallen = _add_box(self, Vector3(-0.52, 0.055, -0.62), Vector3(0.07, 0.11, 0.34), Color(0.45, 0.32, 0.18), false, "LatchFallen")
+	_latch_fallen = _add_box(_lvl, Vector3(-0.52, 0.055, -0.62), Vector3(0.07, 0.11, 0.34), Color(0.45, 0.32, 0.18), false, "LatchFallen")
 	_latch_fallen.rotation_degrees = Vector3(0, 22, 0)
 	_latch_fallen.visible = false
-	_add_box(self, Vector3(5.0, 0.015, 1.6), Vector3(3.2, 0.03, 2.6), Color(0.95, 0.62, 0.4), false, "ExitRug")
+	_add_box(_lvl, Vector3(5.0, 0.015, 1.6), Vector3(3.2, 0.03, 2.6), Color(0.95, 0.62, 0.4), false, "ExitRug")
 	# 出口标记：一根小旗杆 + 旗面
-	_add_box(self, Vector3(5.0, 0.5, 0.35), Vector3(0.06, 1.0, 0.06), Color(0.45, 0.3, 0.2), false, "FlagPole")
-	_add_box(self, Vector3(5.22, 0.85, 0.35), Vector3(0.4, 0.26, 0.04), Color(0.95, 0.42, 0.3), false, "Flag")
+	_add_box(_lvl, Vector3(5.0, 0.5, 0.35), Vector3(0.06, 1.0, 0.06), Color(0.45, 0.3, 0.2), false, "FlagPole")
+	_add_box(_lvl, Vector3(5.22, 0.85, 0.35), Vector3(0.4, 0.26, 0.04), Color(0.95, 0.42, 0.3), false, "Flag")
 
 # ---------- 美术氛围：光柱 / 尘埃 / 男孩的痕迹 / 小摆件 ----------
 func _quad(parent: Node, pos: Vector3, size: Vector2, rot_deg: Vector3, tex: String, additive: bool = false, alpha: float = 1.0, node_name: String = "Quad") -> MeshInstance3D:
@@ -382,10 +500,10 @@ func _quad(parent: Node, pos: Vector3, size: Vector2, rot_deg: Vector3, tex: Str
 func _build_atmosphere() -> void:
 	# 光柱：箱盖的缝漏进来的晨光（两片交叉的加色面片 → 任何机位看都有「体积」）
 	var beam_c := Vector3(-1.28, 1.95, -0.35)
-	_quad(self, beam_c, Vector2(1.7, 2.9), Vector3(-6, 0, -12), "tex_beam", true, 0.28, "BeamA")
-	_quad(self, beam_c, Vector2(1.7, 2.9), Vector3(-6, 90, -12), "tex_beam", true, 0.28, "BeamB")
+	_quad(_lvl, beam_c, Vector2(1.7, 2.9), Vector3(-6, 0, -12), "tex_beam", true, 0.28, "BeamA")
+	_quad(_lvl, beam_c, Vector2(1.7, 2.9), Vector3(-6, 90, -12), "tex_beam", true, 0.28, "BeamB")
 	# 地面光斑
-	_quad(self, Vector3(-1.25, 0.322, -0.35), Vector2(1.9, 1.9), Vector3(-90, 0, 0), "tex_soft_dot", true, 0.32, "BeamPool")
+	_quad(_lvl, Vector3(-1.25, 0.322, -0.35), Vector2(1.9, 1.9), Vector3(-90, 0, 0), "tex_soft_dot", true, 0.32, "BeamPool")
 
 	# 尘埃（CPUParticles3D，GL Compatibility 可用）
 	var dust := CPUParticles3D.new()
@@ -415,24 +533,24 @@ func _build_atmosphere() -> void:
 	dq.material = dm
 	dust.mesh = dq
 	dust.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(dust)
+	_lvl.add_child(dust)
 
 	# 门缝微光（提示这儿的缝能钻）：竖直加色面片，贴在门缝内侧
-	_quad(self, Vector3(-1.0, 0.43, -0.5), Vector2(1.25, 0.3), Vector3(0, 90, 0), "tex_soft_dot", true, 0.55, "GapGlow")
+	_quad(_lvl, Vector3(-1.0, 0.43, -0.5), Vector2(1.25, 0.3), Vector3(0, 90, 0), "tex_soft_dot", true, 0.55, "GapGlow")
 	# 男孩的痕迹：地上的蜡笔画（三只小人 + 太阳 + 箭头指着箱子）
-	_quad(self, Vector3(1.05, 0.008, -1.55), Vector2(1.35, 1.0), Vector3(-90, 14, 0), "tex_crayon", false, 1.0, "CrayonSheet")
+	_quad(_lvl, Vector3(1.05, 0.008, -1.55), Vector2(1.35, 1.0), Vector3(-90, 14, 0), "tex_crayon", false, 1.0, "CrayonSheet")
 	# 「TOYS」手写标签（箱前唇外侧）+ 打包胶带（箱盖边缘 / 前唇顶面）
-	_quad(self, Vector3(-3.75, 0.5, 1.756), Vector2(0.62, 0.36), Vector3(0, 0, -2.5), "tex_label", false, 1.0, "ToysLabel")
-	_quad(self, Vector3(-3.1, 0.668, 1.625), Vector2(1.6, 0.2), Vector3(-90, 0, 0), "tex_tape", false, 0.85, "TapeFront")
-	_quad(self, Vector3(-3.0, 0.668, -2.625), Vector2(1.2, 0.2), Vector3(-90, 0, 0), "tex_tape", false, 0.85, "TapeBack")
+	_quad(_lvl, Vector3(-3.75, 0.5, 1.756), Vector2(0.62, 0.36), Vector3(0, 0, -2.5), "tex_label", false, 1.0, "ToysLabel")
+	_quad(_lvl, Vector3(-3.1, 0.668, 1.625), Vector2(1.6, 0.2), Vector3(-90, 0, 0), "tex_tape", false, 0.85, "TapeFront")
+	_quad(_lvl, Vector3(-3.0, 0.668, -2.625), Vector2(1.2, 0.2), Vector3(-90, 0, 0), "tex_tape", false, 0.85, "TapeBack")
 	# 星星贴纸（箱壁外侧 + 门板外侧）
-	_quad(self, Vector3(-4.15, 0.52, -2.752), Vector2(0.34, 0.34), Vector3(0, 180, -8), "tex_sticker_star", false, 1.0, "StickerBack1")
-	_quad(self, Vector3(-3.05, 0.5, -2.752), Vector2(0.28, 0.28), Vector3(0, 180, 12), "tex_sticker_star", false, 1.0, "StickerBack2")
-	_quad(self, Vector3(-2.1, 0.5, 1.752), Vector2(0.3, 0.3), Vector3(0, 0, 6), "tex_sticker_star", false, 1.0, "StickerFront")
+	_quad(_lvl, Vector3(-4.15, 0.52, -2.752), Vector2(0.34, 0.34), Vector3(0, 180, -8), "tex_sticker_star", false, 1.0, "StickerBack1")
+	_quad(_lvl, Vector3(-3.05, 0.5, -2.752), Vector2(0.28, 0.28), Vector3(0, 180, 12), "tex_sticker_star", false, 1.0, "StickerBack2")
+	_quad(_lvl, Vector3(-2.1, 0.5, 1.752), Vector2(0.3, 0.3), Vector3(0, 0, 6), "tex_sticker_star", false, 1.0, "StickerFront")
 
 	# 小摆件（纯视觉）：箱内积木 / 纸团，屋外小皮球
-	_add_box(self, Vector3(-4.25, 0.41, -0.62), Vector3(0.24, 0.24, 0.24), Color(0.82, 0.30, 0.26), false, "ToyBlockRed").rotation_degrees = Vector3(0, 18, 0)
-	_add_box(self, Vector3(-3.9, 0.4, -1.15), Vector3(0.24, 0.24, 0.24), Color(0.28, 0.48, 0.78), false, "ToyBlockBlue").rotation_degrees = Vector3(0, -24, 0)
+	_add_box(_lvl, Vector3(-4.25, 0.41, -0.62), Vector3(0.24, 0.24, 0.24), Color(0.82, 0.30, 0.26), false, "ToyBlockRed").rotation_degrees = Vector3(0, 18, 0)
+	_add_box(_lvl, Vector3(-3.9, 0.4, -1.15), Vector3(0.24, 0.24, 0.24), Color(0.28, 0.48, 0.78), false, "ToyBlockBlue").rotation_degrees = Vector3(0, -24, 0)
 	var ball := MeshInstance3D.new()
 	ball.name = "Crumple"
 	var sm := SphereMesh.new()
@@ -443,7 +561,7 @@ func _build_atmosphere() -> void:
 	ball.mesh = sm
 	ball.position = Vector3(-2.55, 0.43, -1.45)
 	ball.material_override = _mat(Color(0.96, 0.94, 0.88), 0.95)
-	add_child(ball)
+	_lvl.add_child(ball)
 	var bball := MeshInstance3D.new()
 	bball.name = "Ball"
 	var bm := SphereMesh.new()
@@ -452,11 +570,11 @@ func _build_atmosphere() -> void:
 	bball.mesh = bm
 	bball.position = Vector3(1.9, 0.17, 2.4)
 	bball.material_override = _mat(Color(0.95, 0.55, 0.35), 0.55)
-	add_child(bball)
+	_lvl.add_child(bball)
 
 	# 地毯条纹（让出口更像一块毯子）
-	_add_box(self, Vector3(5.0, 0.034, 1.05), Vector3(3.0, 0.012, 0.42), Color(0.98, 0.84, 0.66), false, "RugStripe1")
-	_add_box(self, Vector3(5.0, 0.034, 2.15), Vector3(3.0, 0.012, 0.42), Color(0.98, 0.84, 0.66), false, "RugStripe2")
+	_add_box(_lvl, Vector3(5.0, 0.034, 1.05), Vector3(3.0, 0.012, 0.42), Color(0.98, 0.84, 0.66), false, "RugStripe1")
+	_add_box(_lvl, Vector3(5.0, 0.034, 2.15), Vector3(3.0, 0.012, 0.42), Color(0.98, 0.84, 0.66), false, "RugStripe2")
 
 # ---------- 三只角色 ----------
 func _build_chars() -> void:
@@ -630,16 +748,16 @@ func _build_hud() -> void:
 	win_bg.position = Vector2(0, 0)
 	win_bg.size = Vector2(1280, 720)
 	_win_layer.add_child(win_bg)
-	var wl := _make_label(_win_layer, 64, Color(1.0, 0.93, 0.72))
-	wl.text = "逃出玩具箱！"
-	wl.position = Vector2(0, 255)
-	wl.size = Vector2(1280, 100)
-	wl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var wl2 := _make_label(_win_layer, 26, Color(1.0, 0.93, 0.72))
-	wl2.text = "玩具箱通关 · 按 R 重开"
-	wl2.position = Vector2(0, 380)
-	wl2.size = Vector2(1280, 50)
-	wl2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_win_title = _make_label(_win_layer, 64, Color(1.0, 0.93, 0.72))
+	_win_title.text = "逃出玩具箱！"
+	_win_title.position = Vector2(0, 255)
+	_win_title.size = Vector2(1280, 100)
+	_win_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_win_sub = _make_label(_win_layer, 26, Color(1.0, 0.93, 0.72))
+	_win_sub.text = "玩具箱通关 · 按 R 重开"
+	_win_sub.position = Vector2(0, 380)
+	_win_sub.size = Vector2(1280, 50)
+	_win_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 # ---------- 提示（💡）：按 H / 点按钮展开，一层一条逐步解锁 ----------
 func toggle_tips() -> void:
@@ -680,6 +798,13 @@ func _refresh_tips() -> void:
 
 ## 四层提示：目标 → 观察 → 天性 → 下一步（只有最后一层才说做法）
 func _tip_layers() -> Array:
+	if level == 2:
+		return [
+			"目标：从书桌下去——三只都要落到桌沿外那块椅子坐垫上。",
+			"观察：桌后有一盏插着电的台灯，它的电线横过桌面、还垂到了椅子上；桌上有一台小风扇，线断了；抽屉留着一道缝。",
+			"三只的天性：纸人最薄，钻得过缝；纸人会滑翔但太轻，要有风才飘得远；木人是绝缘的，碰电没事；金属人导电，电从他身上过。",
+			"下一步：" + _tip_next_step(),
+		]
 	return [
 		"目标：逃出玩具箱——三只都要走到远处那块橙色地毯上。",
 		"观察：这扇门从外面被锁着；门底下有一道缝。箱里还有一撮土、一块黄色的板。",
@@ -688,6 +813,16 @@ func _tip_layers() -> Array:
 	]
 
 func _tip_next_step() -> String:
+	if level == 2:
+		if not drawer_open:
+			return "切纸人（1）→ 走到桌沿那道抽屉缝前 → 按 F 趴下钻进去，从里面把抽屉顶开。"
+		if not battery_in:
+			return "抽屉开了：走到桌沿、对着拉开的托盘按 F，把电池装进桌上的电池盒。"
+		if not circuit_on:
+			return "切金属人（3）→ 站在电池盒右边那两个断开的线头中间 → 按 F 把电接上（风扇就转了）。"
+		if chars[1].position.y > -0.5:
+			return "切纸人（1）→ 走到风扇前那片风里 → 跳起来长按空格张开滑翔，让风把纸人送到椅子上。"
+		return "切木人（2）→ 到桌后角插线板那儿按 F 拔掉插头（绝缘，碰电没事）；然后木人、金属人走到桌沿抓住电线滑下椅子。"
 	if not latch_open and _in_box(chars[1].position):
 		return "切纸人（1）→ 走到右侧小门底下的门缝前 → 按 F 趴下钻出去。"
 	if not latch_open:
@@ -713,6 +848,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				set_active(3)
 			KEY_F:
 				try_interact()
+			KEY_SPACE:
+				if won and level == 1:
+					goto_level(2)
 			KEY_R:
 				reset_room()
 			KEY_M:
@@ -752,15 +890,20 @@ func set_active(k: int, force: bool = false) -> void:
 func _process(delta: float) -> void:
 	_rattle_cd = maxf(0.0, _rattle_cd - delta)
 	_light_cd = maxf(0.0, _light_cd - delta)
+	for sk in _shock_cd:
+		_shock_cd[sk] = maxf(0.0, float(_shock_cd.get(sk, 0.0)) - delta)
 	if _toast_left > 0.0:
 		_toast_left -= delta
 		if _toast_lbl != null:
 			_toast_lbl.modulate.a = 1.0 if _toast_left > 0.45 else clampf(_toast_left / 0.45, 0.0, 1.0)
 	elif _toast_lbl != null and _toast_lbl.text != "":
 		_toast_lbl.text = ""
-	if not won and not busy:
-		_check_plate()
 	if not won:
+		if level == 1:
+			if not busy:
+				_check_plate()
+		else:
+			_check_l2(delta)
 		_check_win()
 	# 把相机朝向喂给三只角色（WASD 变成「相机相对」的移动方向）；跟随镜头要知道跟谁
 	var cy: float = cam_rig.yaw_rad() if cam_rig != null else 0.0
@@ -872,17 +1015,29 @@ func _toast(text: String, secs: float = 2.2) -> void:
 func _check_win() -> void:
 	if won or busy:
 		return
+	var lo: Vector2 = EXIT_MIN if level == 1 else L2_EXIT_MIN
+	var hi: Vector2 = EXIT_MAX if level == 1 else L2_EXIT_MAX
 	for key in chars:
 		var c = chars[key]
-		if c.position.x < EXIT_MIN.x or c.position.x > EXIT_MAX.x or c.position.z < EXIT_MIN.y or c.position.z > EXIT_MAX.y or c.position.y > 1.5:
+		if c.position.x < lo.x or c.position.x > hi.x or c.position.z < lo.y or c.position.z > hi.y:
+			return
+		if level == 1 and c.position.y > 1.5:
+			return
+		if level == 2 and c.position.y > -0.5:
 			return
 	won = true
 	audio.set_gliding(false)
+	audio.set_fan(false)
 	audio.play("win", 1.0, 0.0)
 	for key in chars:
 		var c = chars[key]
 		c.active = false
+		c.in_wind = false
 		c.velocity = Vector3.ZERO
+	if _win_title != null:
+		_win_title.text = "逃出玩具箱！" if level == 1 else "逃出书桌！"
+	if _win_sub != null:
+		_win_sub.text = "按 空格 → 下一站：书桌（2）　·　R 重开本关" if level == 1 else "下一站：厨房（待续）　·　R 重玩本关"
 	_win_layer.visible = true
 
 # ---------- 互动（F） ----------
@@ -890,6 +1045,9 @@ func try_interact() -> void:
 	if won or busy:
 		return
 	var c = chars[active_kind]
+	if level == 2:
+		_interact_l2(c)
+		return
 	match active_kind:
 		1:
 			_try_paper(c)
@@ -1047,56 +1205,8 @@ func _on_gate_thud() -> void:
 
 # ---------- 重置 ----------
 func reset_room() -> void:
-	if _tween != null and _tween.is_valid():
-		_tween.kill()
-	if _wiggle != null and _wiggle.is_valid():
-		_wiggle.kill()
-	busy = false
-	won = false
-	audio.set_gliding(false)
 	audio.play("reset", 1.0, -8.0)
-	_win_layer.visible = false
-	vine_grown = false
-	_vine_root.visible = false
-	_vine_root.scale = Vector3.ONE
-	plate_pressed = false
-	gate_open = false
-	latch_open = false
-	gate_propped = false
-	_rattle_cd = 0.0
-	_latch_warned = false
-	_light_cd = 0.0
-	_light_prev = {1: false, 2: false}
-	last_toast = ""
-	_toast_left = 0.0
-	if _toast_lbl != null:
-		_toast_lbl.text = ""
-		_toast_lbl.modulate.a = 1.0
-	if _latch != null:
-		_latch.visible = true
-		_latch.position = _latch_home
-	if _latch_fallen != null:
-		_latch_fallen.visible = false
-	if _plate != null:
-		_plate.position = _plate_home
-	if _gate_tweak != null and _gate_tweak.is_valid():
-		_gate_tweak.kill()
-	tips_unlocked = 0
-	if tips_open:
-		_close_tips()
-	if _hinge != null:
-		_hinge.rotation = Vector3.ZERO
-	for key in chars:
-		var c = chars[key]
-		c.frozen = false
-		c.scripted_pose = false
-		c.velocity = Vector3.ZERO
-		c.scale = Vector3.ONE
-		c.position = CHAR_DEFS[key]["spawn"]
-		c.reset_anim()
-	cam_rig.reset_view()
-	set_active(1, true)
-	_update_hud()
+	goto_level(level)
 
 # ---------- HUD 刷新 ----------
 func _update_hud() -> void:
@@ -1108,3 +1218,471 @@ func _update_hud() -> void:
 		_hud_help.text = HELP_FULL if help_open else HELP_COMPACT
 	if tips_open:
 		_refresh_tips()
+
+# ================== 第二关：书桌（电与风） ==================
+
+func _tube(parent: Node, a: Vector3, b: Vector3, r: float, col: Color, nm: String) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = nm
+	var cm := CylinderMesh.new()
+	cm.top_radius = r
+	cm.bottom_radius = r
+	cm.height = maxf(0.01, a.distance_to(b))
+	cm.radial_segments = 8
+	mi.mesh = cm
+	mi.position = (a + b) * 0.5
+	var dirv: Vector3 = (b - a).normalized()
+	if dirv.length() > 0.001:
+		var up := Vector3.UP if absf(dirv.dot(Vector3.UP)) < 0.98 else Vector3.RIGHT
+		mi.quaternion = Quaternion(up, dirv)
+	mi.material_override = _mat(col, 0.8)
+	parent.add_child(mi)
+	return mi
+
+func _build_desk() -> void:
+	var wood_dark := Color(0.55, 0.37, 0.22)
+	# —— 桌面：x −6..6, z −1.6..1.6, 顶面 y=0 ——
+	_add_box(_lvl, Vector3(0, -0.225, 0), Vector3(12.0, 0.45, 3.2), Color(1, 1, 1), true, "DeskTop", true, 0.0, 1.0, "tex_wood_floor", Vector2(2.2, 0.5))
+	_add_box(_lvl, Vector3(0, -0.78, 1.68), Vector3(12.0, 0.66, 0.1), wood_dark, false, "DeskApron")
+	_add_box(_lvl, Vector3(-5.5, -1.9, 1.1), Vector3(0.3, 2.4, 0.3), wood_dark, false, "DeskLegL")
+	_add_box(_lvl, Vector3(5.5, -1.9, 1.1), Vector3(0.3, 2.4, 0.3), wood_dark, false, "DeskLegR")
+	_add_box(_lvl, Vector3(0, -2.85, 1.5), Vector3(26, 0.3, 18), Color(0.50, 0.40, 0.31), false, "FloorFar")
+	# 桌后的书墙：6 本书（视觉）+ 隐形边界（左 / 后 / 右；前面是桌沿，故意敞开）
+	_add_box(_lvl, Vector3(0, 0.7, -1.78), Vector3(12.0, 1.4, 0.3), Color(0.6, 0.45, 0.3), true, "BookWallCollider", false)
+	var bcols := [Color(0.72, 0.30, 0.26), Color(0.30, 0.45, 0.62), Color(0.80, 0.66, 0.30), Color(0.35, 0.52, 0.36), Color(0.62, 0.40, 0.58), Color(0.78, 0.55, 0.34)]
+	for i in range(6):
+		var hh: float = 0.86 + 0.09 * float((i * 3) % 4)
+		var bk := _add_box(_lvl, Vector3(-5.15 + i * 1.04, hh * 0.5, -1.70), Vector3(0.92, hh, 0.34), bcols[i], false, "Book%d" % i)
+		bk.rotation_degrees = Vector3(0, 0, 2.0 if i % 2 == 0 else -1.5)
+	_add_box(_lvl, Vector3(-6.14, 1.0, 0), Vector3(0.3, 2.2, 3.4), wood_dark, true, "BoundDeskL", false)
+	_add_box(_lvl, Vector3(6.14, 1.0, 0), Vector3(0.3, 2.2, 3.4), wood_dark, true, "BoundDeskR", false)
+
+	# —— 椅子（出口）：座面 x −0.4..2.2, z 3.0..5.4, 顶面 y = −1.0 ——
+	_add_box(_lvl, Vector3(0.9, -1.15, 4.2), Vector3(2.6, 0.3, 2.4), Color(0.85, 0.56, 0.40), true, "ChairSeat")
+	_add_box(_lvl, Vector3(0.9, -0.45, 5.42), Vector3(2.6, 1.2, 0.2), Color(0.78, 0.50, 0.34), true, "ChairBack")
+	_add_box(_lvl, Vector3(-0.05, -1.95, 3.2), Vector3(0.22, 1.3, 0.22), Color(0.6, 0.4, 0.28), false, "ChairLegL")
+	_add_box(_lvl, Vector3(1.85, -1.95, 3.2), Vector3(0.22, 1.3, 0.22), Color(0.6, 0.4, 0.28), false, "ChairLegR")
+
+	# —— 抽屉：桌裙上一块面板 + 顶边一道黑缝；纸人钻进去从里面顶开 ——
+	_drawer = Node3D.new()
+	_drawer.name = "Drawer"
+	_lvl.add_child(_drawer)
+	_add_box(_drawer, Vector3(-3.6, -0.86, 1.74), Vector3(1.9, 0.42, 0.1), Color(0.86, 0.64, 0.40), false, "DrawerPanel")
+	_add_box(_drawer, Vector3(-3.6, -0.86, 1.80), Vector3(0.5, 0.09, 0.05), Color(0.45, 0.30, 0.17), false, "DrawerHandle")
+	_add_box(_lvl, Vector3(-3.6, -0.60, 1.72), Vector3(1.86, 0.16, 0.04), Color(0.10, 0.075, 0.05), false, "DrawerSlit")
+	_drawer_tray = Node3D.new()
+	_drawer_tray.name = "DrawerTray"
+	_drawer.add_child(_drawer_tray)
+	_add_box(_drawer_tray, Vector3(-3.6, -0.66, 1.38), Vector3(1.76, 0.05, 0.78), Color(0.70, 0.52, 0.32), false, "TrayBottom")
+	_add_box(_drawer_tray, Vector3(-3.6, -0.60, 1.02), Vector3(1.76, 0.16, 0.05), Color(0.62, 0.45, 0.28), false, "TrayBack")
+	_add_box(_drawer_tray, Vector3(-4.46, -0.60, 1.40), Vector3(0.05, 0.16, 0.78), Color(0.62, 0.45, 0.28), false, "TraySideL")
+	_add_box(_drawer_tray, Vector3(-2.74, -0.60, 1.40), Vector3(0.05, 0.16, 0.78), Color(0.62, 0.45, 0.28), false, "TraySideR")
+	_drawer_tray.visible = false
+	# 电池（藏在抽屉里）
+	_battery = Node3D.new()
+	_battery.name = "Battery"
+	_battery.position = Vector3(-3.78, -0.565, 1.30)
+	_drawer.add_child(_battery)
+	var bcyl := MeshInstance3D.new()
+	bcyl.name = "BatteryBody"
+	var bm := CylinderMesh.new()
+	bm.top_radius = 0.085
+	bm.bottom_radius = 0.085
+	bm.height = 0.34
+	bm.radial_segments = 12
+	bcyl.mesh = bm
+	bcyl.rotation_degrees = Vector3(0, 0, 90)
+	bcyl.material_override = _mat(Color(0.22, 0.44, 0.32), 0.45, 0.2)
+	_battery.add_child(bcyl)
+	_add_box(_battery, Vector3(0.19, 0, 0), Vector3(0.05, 0.11, 0.11), Color(0.86, 0.68, 0.30), false, "BatteryCap")
+	_battery.visible = false
+
+	# —— 电池盒 + 到风扇的线（中间断了一截，只有导体能接上）——
+	_add_box(_lvl, Vector3(L2_BATTERY_BOX_POS.x, 0.05, L2_BATTERY_BOX_POS.z), Vector3(0.62, 0.1, 0.34), Color(0.30, 0.31, 0.34), false, "BatteryBox")
+	_add_box(_lvl, Vector3(L2_BATTERY_BOX_POS.x - 0.14, 0.105, L2_BATTERY_BOX_POS.z), Vector3(0.05, 0.03, 0.2), Color(0.10, 0.10, 0.12), false, "BatterySlot")
+	_add_box(_lvl, Vector3(L2_BATTERY_BOX_POS.x + 0.28, 0.10, L2_BATTERY_BOX_POS.z), Vector3(0.06, 0.06, 0.06), Color(0.82, 0.62, 0.28), false, "BoxTerminal")
+	var wire_c := Color(0.13, 0.12, 0.11)
+	_tube(_lvl, Vector3(-1.60, 0.05, -0.92), Vector3(-0.92, 0.05, -1.02), 0.03, wire_c, "WireA")
+	_tube(_lvl, Vector3(-0.42, 0.05, -1.06), Vector3(0.34, 0.06, -1.18), 0.03, wire_c, "WireB")
+	_add_box(_lvl, Vector3(-0.92, 0.055, -1.02), Vector3(0.07, 0.07, 0.07), Color(0.88, 0.60, 0.26), false, "GapEndA")
+	_add_box(_lvl, Vector3(-0.42, 0.055, -1.06), Vector3(0.07, 0.07, 0.07), Color(0.88, 0.60, 0.26), false, "GapEndB")
+	_gap_spark = _quad(_lvl, Vector3(-0.67, 0.12, -1.04), Vector2(0.55, 0.55), Vector3(-90, 0, 0), "tex_soft_dot", true, 0.7, "GapSpark")
+	_gap_spark.visible = false
+
+	# —— 小风扇（朝 +z 吹）——
+	_add_box(_lvl, Vector3(0.6, 0.04, -1.25), Vector3(0.56, 0.08, 0.56), Color(0.86, 0.86, 0.82), false, "FanBase")
+	_add_box(_lvl, Vector3(0.6, 0.30, -1.25), Vector3(0.09, 0.44, 0.09), Color(0.80, 0.80, 0.76), false, "FanPole")
+	var head := MeshInstance3D.new()
+	head.name = "FanHead"
+	var hm := CylinderMesh.new()
+	hm.top_radius = 0.34
+	hm.bottom_radius = 0.34
+	hm.height = 0.1
+	hm.radial_segments = 16
+	head.mesh = hm
+	head.position = Vector3(0.6, 0.78, -1.22)
+	head.rotation_degrees = Vector3(90, 0, 0)
+	head.material_override = _mat(Color(0.92, 0.92, 0.88), 0.6)
+	_lvl.add_child(head)
+	_fan_blades = Node3D.new()
+	_fan_blades.name = "FanBlades"
+	_fan_blades.position = Vector3(0.6, 0.78, -1.15)
+	_lvl.add_child(_fan_blades)
+	for i in range(3):
+		var bl := _add_box(_fan_blades, Vector3.ZERO, Vector3(0.56, 0.13, 0.03), Color(0.45, 0.66, 0.80), false, "Blade%d" % i)
+		bl.rotation_degrees = Vector3(0, 0, 120.0 * i)
+	# 风的可视化：加色气带 + 飘的小白点
+	_wind_beam = _quad(_lvl, Vector3(0.6, 0.85, 0.9), Vector2(1.7, 2.6), Vector3(-90, 0, 0), "tex_beam", true, 0.22, "WindBeam")
+	_wind_beam.visible = false
+	_fan_dust = CPUParticles3D.new()
+	_fan_dust.name = "WindDust"
+	_fan_dust.position = Vector3(0.6, 0.78, -0.95)
+	_fan_dust.amount = 46
+	_fan_dust.lifetime = 1.5
+	_fan_dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	_fan_dust.emission_box_extents = Vector3(1.0, 0.32, 0.08)
+	_fan_dust.direction = Vector3(0, 0, 1)
+	_fan_dust.spread = 8.0
+	_fan_dust.gravity = Vector3(0, 0.2, 0)
+	_fan_dust.initial_velocity_min = 2.2
+	_fan_dust.initial_velocity_max = 2.8
+	_fan_dust.scale_amount_min = 0.5
+	_fan_dust.scale_amount_max = 1.3
+	_fan_dust.color = Color(0.92, 0.97, 1.0, 0.75)
+	var wq := QuadMesh.new()
+	wq.size = Vector2(0.07, 0.07)
+	var wm := StandardMaterial3D.new()
+	wm.albedo_texture = load("res://assets/tex/tex_soft_dot.png")
+	wm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	wm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	wm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	wm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	wm.vertex_color_use_as_albedo = true
+	wm.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	wq.material = wm
+	_fan_dust.mesh = wq
+	_fan_dust.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_fan_dust.emitting = false
+	_lvl.add_child(_fan_dust)
+
+	# —— 台灯（插着电就亮；拔了插头就灭）——
+	_add_box(_lvl, Vector3(4.9, 0.04, -1.15), Vector3(0.52, 0.08, 0.52), Color(0.30, 0.32, 0.36), false, "LampBase")
+	_add_box(_lvl, Vector3(4.9, 0.55, -1.15), Vector3(0.09, 1.0, 0.09), Color(0.36, 0.38, 0.42), false, "LampPole")
+	var shade := _add_box(_lvl, Vector3(4.62, 1.12, -1.0), Vector3(0.6, 0.32, 0.6), Color(0.95, 0.80, 0.42), false, "LampShade")
+	shade.rotation_degrees = Vector3(0, 0, 22)
+	_lamp_light = OmniLight3D.new()
+	_lamp_light.name = "LampLight"
+	_lamp_light.position = Vector3(4.4, 0.95, -0.85)
+	_lamp_light.omni_range = 6.5
+	_lamp_light.light_energy = 1.35
+	_lamp_light.light_color = Color(1.0, 0.86, 0.62)
+	_lvl.add_child(_lamp_light)
+
+	# —— 插线板 + 插头（只有木人敢拔）——
+	_add_box(_lvl, Vector3(5.3, 0.04, 1.05), Vector3(1.0, 0.08, 0.44), Color(0.93, 0.93, 0.89), false, "PowerStrip")
+	_add_box(_lvl, Vector3(5.0, 0.085, 1.05), Vector3(0.16, 0.01, 0.28), Color(0.2, 0.2, 0.22), false, "StripSocket")
+	_plug = _add_box(_lvl, Vector3(5.24, 0.16, 1.06), Vector3(0.22, 0.16, 0.26), Color(0.22, 0.22, 0.26), false, "Plug")
+	_plug_home = _plug.position
+
+	# —— 台灯的电线：灯座 → 横过桌面（带电，挡路）→ 翻下桌沿垂到椅面 → 绕回来插进插线板 ——
+	var cord := Color(0.16, 0.15, 0.14)
+	var pts: Array = [
+		Vector3(4.9, 0.06, -1.15), Vector3(L2_CORD_X, 0.05, -1.28), Vector3(L2_CORD_X, 0.05, 1.45),
+		Vector3(3.68, -0.12, 1.70), Vector3(3.30, -0.62, 2.40), Vector3(2.06, -0.95, 3.42),
+		Vector3(3.00, -0.50, 2.35), Vector3(4.55, 0.05, 1.72), Vector3(5.12, 0.09, 1.12),
+	]
+	for i in range(pts.size() - 1):
+		_tube(_lvl, pts[i], pts[i + 1], 0.035, cord, "Cord%d" % i)
+	# 破皮处（两小段露铜）+ 小电弧
+	_add_box(_lvl, Vector3(L2_CORD_X, 0.06, 0.26), Vector3(0.09, 0.05, 0.16), Color(0.88, 0.58, 0.24), false, "CordBare")
+	_arc = _quad(_lvl, Vector3(L2_CORD_X, 0.16, 0.34), Vector2(0.5, 0.5), Vector3(-90, 0, 0), "tex_soft_dot", true, 0.75, "CordArc")
+
+	# —— 男孩的痕迹：桌上摊开的涂鸦本 + 铅笔 + 橡皮 ——
+	_add_box(_lvl, Vector3(-2.2, 0.03, -0.4), Vector3(1.9, 0.05, 1.25), Color(0.96, 0.93, 0.84), false, "Notebook")
+	_quad(_lvl, Vector3(-2.2, 0.062, -0.4), Vector2(1.7, 1.1), Vector3(-90, 0, 0), "tex_crayon", false, 1.0, "NotebookArt")
+	var pen := _add_box(_lvl, Vector3(-5.0, 0.06, -0.75), Vector3(1.3, 0.09, 0.09), Color(0.92, 0.72, 0.22), false, "Pencil")
+	pen.rotation_degrees = Vector3(0, 24, 0)
+	_add_box(_lvl, Vector3(-1.0, 0.05, 0.9), Vector3(0.34, 0.12, 0.2), Color(0.94, 0.70, 0.74), false, "Eraser").rotation_degrees = Vector3(0, -18, 0)
+
+func _in_wind(p: Vector3) -> bool:
+	return p.x > L2_WIND_MIN.x and p.x < L2_WIND_MAX.x and p.y > L2_WIND_MIN.y and p.y < L2_WIND_MAX.y and p.z > L2_WIND_MIN.z and p.z < L2_WIND_MAX.z
+
+func _in_box_xed(p: Vector3) -> bool:
+	return p.y > -0.2 and p.y < 0.8 and absf(p.x - L2_CORD_X) < 0.30 and p.z > -1.45 and p.z < 1.55
+
+func _check_l2(delta: float) -> void:
+	# 风扇叶转 + 风的可视化
+	if fan_on and _fan_blades != null:
+		_fan_blades.rotation.z -= 17.0 * delta
+	# 纸人在风区 → 喂给 toy_char（张开滑翔会被托起、往前送）
+	var paper = chars.get(1)
+	if paper != null:
+		paper.in_wind = fan_on and _in_wind(paper.position) and not won
+	# 带电电线：跨过去的人会触电
+	if plugged:
+		for k in [1, 2, 3]:
+			var c = chars.get(k)
+			if c == null or busy:
+				continue
+			if not _in_box_xed(c.position):
+				continue
+			if k == 2:
+				continue                                  # 木人绝缘：走过去没事
+			if float(_shock_cd.get(k, 0.0)) > 0.0:
+				continue
+			_shock_cd[k] = 2.4
+			if k == 1:
+				_shock_paper(c, "纸人一碰电就弹开了")
+			else:
+				_shock_metal(c, "电顺着电线爬到金属人身上了")
+	# 木人 / 金属人 站进风里：托不起来
+	for k in [2, 3]:
+		var c2 = chars.get(k)
+		if c2 == null:
+			continue
+		var inz: bool = fan_on and _in_wind(c2.position)
+		if inz and not bool(_wind_prev.get(k, false)):
+			_toast("%s太重了，风托不起来" % c2.char_name, 1.8)
+		_wind_prev[k] = inz
+	# 掉出桌子 / 掉下椅子之外 → 回到出生点（无罚）
+	if not busy:
+		for k in [1, 2, 3]:
+			var c3 = chars.get(k)
+			if c3 == null:
+				continue
+			if c3.position.y < -1.25:
+				c3.position = _spawn_of(k)
+				c3.velocity = Vector3.ZERO
+				c3.in_wind = false
+				_toast("%s掉下去了——回到桌上" % c3.char_name, 1.8)
+
+# ---------- 第二关：互动 ----------
+func _interact_l2(c) -> void:
+	var pxz := Vector2(c.position.x, c.position.z)
+	# 抽屉缝（纸人专属）
+	if not drawer_open and c.position.y < 0.5 and pxz.distance_to(L2_DRAWER_ANCHOR) <= 1.15:
+		if c.kind == 1:
+			_crawl_drawer(c)
+		else:
+			_knock(c, "%s太厚了，钻不进这道抽屉缝" % c.char_name)
+		return
+	# 抽屉开了：从托盘里取电池（谁都可以，装进电池盒）
+	if drawer_open and not battery_in and c.position.y < 0.5 and pxz.distance_to(L2_TAKE_ANCHOR) <= 0.95:
+		_take_battery(c)
+		return
+	# 断口
+	if pxz.distance_to(Vector2(L2_GAP_POS.x, L2_GAP_POS.z)) <= 1.05 and c.position.y < 0.5:
+		if not battery_in:
+			_toast("线头凉凉的——什么反应都没有", 1.8)
+			return
+		_gap_action(c)
+		return
+	# 插线板 / 插头
+	if pxz.distance_to(L2_PLUG_POS) <= 1.0 and c.position.y < 0.5:
+		_plug_action(c)
+		return
+	# 桌沿的滑索（电线）
+	if pxz.distance_to(L2_ROPE_ANCHOR) <= 0.85 and c.position.y < 0.5:
+		_rope_action(c)
+		return
+
+func _crawl_drawer(c) -> void:
+	if busy:
+		return
+	busy = true
+	c.frozen = true
+	c.velocity = Vector3.ZERO
+	c.scripted_pose = true
+	c.facing = 0.0                       # 面朝 +z（桌沿 / 抽屉方向）
+	var m: Node3D = c.model
+	m.rotation = Vector3.ZERO
+	audio.play("slip", 1.0, -3.0)
+	_tween = create_tween()
+	_tween.tween_property(c, "position", Vector3(-3.6, 0.0, 1.42), 0.24).set_trans(Tween.TRANS_SINE)
+	_tween.set_parallel(true)
+	_tween.tween_property(m, "rotation:x", deg_to_rad(80.0), 0.24)
+	_tween.tween_property(m, "position:y", 0.14, 0.24)
+	_tween.set_parallel(false)
+	_tween.tween_property(c, "position", Vector3(-3.6, -0.38, 1.62), 0.45).set_trans(Tween.TRANS_SINE)
+	_tween.tween_callback(_open_drawer)
+	_tween.tween_interval(0.5)
+	_tween.tween_property(c, "position", Vector3(-3.6, 0.0, 1.32), 0.45).set_trans(Tween.TRANS_SINE)
+	_tween.set_parallel(true)
+	_tween.tween_property(m, "rotation:x", 0.0, 0.24)
+	_tween.tween_property(m, "position:y", 0.0, 0.24)
+	_tween.set_parallel(false)
+	_tween.finished.connect(_on_crawl_done.bind(c))
+
+func _open_drawer() -> void:
+	if drawer_open:
+		return
+	drawer_open = true
+	audio.play("gate", 1.5, -8.0)
+	var t := create_tween()
+	t.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	t.tween_property(_drawer, "position:z", 0.75, 0.42)
+	if _drawer_tray != null:
+		_drawer_tray.visible = true
+	if _battery != null:
+		_battery.visible = true
+	_toast("抽屉被从里面顶开了——里面躺着一节电池", 2.6)
+
+func _take_battery(c) -> void:
+	if busy:
+		return
+	busy = true
+	c.frozen = true
+	c.velocity = Vector3.ZERO
+	audio.play("plate", 1.15, -6.0)
+	_toast("咔哒——电池装进了电池盒", 2.2)
+	_tween = create_tween()
+	var target_local: Vector3 = L2_BATTERY_BOX_POS + Vector3(-0.14, 0.12, 0.0) - _drawer.position
+	_tween.tween_property(_battery, "position", target_local, 0.5).set_trans(Tween.TRANS_SINE)
+	_tween.finished.connect(_on_battery_in.bind(c))
+
+func _on_battery_in(c) -> void:
+	battery_in = true
+	if _gap_spark != null:
+		_gap_spark.visible = true
+	_on_action_done(c)
+
+func _gap_action(c) -> void:
+	if circuit_on:
+		if c.kind == 3:
+			_release_metal(c)
+		return
+	match c.kind:
+		3:
+			_conduct_metal(c)
+		2:
+			_toast("木人拿着它也没用——电过不去", 2.2)
+		_:
+			_shock_paper(c, "纸人一碰电就弹开了")
+
+func _conduct_metal(c) -> void:
+	circuit_on = true
+	fan_on = true
+	audio.play("shock", 0.9, -8.0)
+	audio.set_fan(true)
+	c.frozen = true
+	c.velocity = Vector3.ZERO
+	c.scripted_pose = true
+	c.facing = 0.0
+	c.model.rotation = Vector3(deg_to_rad(42.0), 0.0, 0.0)
+	_wiggle = create_tween().set_loops(0)
+	_wiggle.tween_property(c.model, "rotation:z", 0.07, 0.07)
+	_wiggle.tween_property(c.model, "rotation:z", -0.07, 0.07)
+	if _gap_spark != null:
+		_gap_spark.visible = false
+	if _fan_dust != null:
+		_fan_dust.emitting = true
+	if _wind_beam != null:
+		_wind_beam.visible = true
+	_toast("嗞啦——金属人把电接上了，风扇转起来了", 2.6)
+
+func _release_metal(c) -> void:
+	circuit_on = false
+	fan_on = false
+	audio.set_fan(false)
+	if _wiggle != null and _wiggle.is_valid():
+		_wiggle.kill()
+	if c.model != null:
+		c.model.rotation = Vector3.ZERO
+	c.scripted_pose = false
+	c.frozen = false
+	if _gap_spark != null and battery_in:
+		_gap_spark.visible = true
+	if _fan_dust != null:
+		_fan_dust.emitting = false
+	if _wind_beam != null:
+		_wind_beam.visible = false
+	_toast("金属人松开手——风扇转不动了", 2.0)
+
+func _plug_action(c) -> void:
+	match c.kind:
+		2:
+			_set_plugged(not plugged)
+			if plugged:
+				audio.play("plate", 1.1, -6.0)
+				_toast("插头插回去了——电线又带电了", 2.0)
+			else:
+				audio.play("plate", 1.0, -4.0)
+				_toast("咔哒——插头拔下来了，电线不烫了", 2.2)
+		1:
+			if plugged:
+				_shock_paper(c, "纸人一碰电就弹开了")
+			else:
+				_toast("插头太紧，纸人推不动", 1.6)
+		_:
+			if plugged:
+				_shock_metal(c, "电全跑到金属人身上了——他僵住了")
+			else:
+				_toast("没电——金属人碰它什么也不会发生", 1.8)
+
+func _set_plugged(v: bool) -> void:
+	plugged = v
+	if _lamp_light != null:
+		_lamp_light.light_energy = 1.35 if v else 0.0
+	if _arc != null:
+		_arc.visible = v
+	if _plug != null:
+		_plug.position = _plug_home if v else _plug_home + Vector3(-0.12, 0.26, 0.42)
+
+func _rope_action(c) -> void:
+	match c.kind:
+		1:
+			_toast("这么细的线，纸人抓不住——她一跳就飘了", 2.2)
+		2:
+			_slide_rope(c)                         # 木人绝缘：带着电也能抓，但得先拔插头才能让金属人下去
+		3:
+			if plugged:
+				_shock_metal(c, "电顺着电线爬到金属人身上了")
+			else:
+				_slide_rope(c)
+
+func _slide_rope(c) -> void:
+	if busy:
+		return
+	busy = true
+	c.frozen = true
+	c.velocity = Vector3.ZERO
+	audio.play("climb", float(AudioScript.CHAR_PITCH.get(c.kind, 1.0)), -6.0)
+	_tween = create_tween()
+	_tween.tween_property(c, "position", Vector3(3.66, -0.2, 1.78), 0.24).set_trans(Tween.TRANS_SINE)
+	_tween.tween_property(c, "position", Vector3(3.35, -0.62, 2.45), 0.34).set_trans(Tween.TRANS_SINE)
+	_tween.tween_property(c, "position", L2_ROPE_END, 0.45).set_trans(Tween.TRANS_SINE)
+	_tween.finished.connect(_on_action_done.bind(c))
+
+func _shock_paper(c, msg: String) -> void:
+	if busy:
+		return
+	audio.play("shock", 1.35, -6.0)
+	_toast(msg, 2.0)
+	busy = true
+	c.frozen = true
+	c.velocity = Vector3.ZERO
+	var from: Vector3 = c.position
+	_tween = create_tween()
+	_tween.tween_property(c, "position", from + Vector3(-0.45, 0.3, 0.0), 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_tween.tween_property(c, "position", from + Vector3(-0.62, 0.0, 0.0), 0.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	_tween.finished.connect(_on_action_done.bind(c))
+
+func _shock_metal(c, msg: String) -> void:
+	if busy:
+		return
+	audio.play("shock", 0.8, -4.0)
+	_toast(msg, 2.2)
+	busy = true
+	c.frozen = true
+	c.velocity = Vector3.ZERO
+	_wiggle = create_tween().set_loops(0)
+	_wiggle.tween_property(c.model, "rotation:z", 0.12, 0.06)
+	_wiggle.tween_property(c.model, "rotation:z", -0.12, 0.06)
+	get_tree().create_timer(1.5).timeout.connect(_on_shock_done.bind(c))
+
+func _on_shock_done(c) -> void:
+	if _wiggle != null and _wiggle.is_valid():
+		_wiggle.kill()
+	if c.model != null:
+		c.model.rotation.z = 0.0
+	_on_action_done(c)

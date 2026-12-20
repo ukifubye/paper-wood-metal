@@ -12,9 +12,10 @@ var _streams: Dictionary = {}
 var _pool: Array = []
 var _music: AudioStreamPlayer = null
 var _glide: AudioStreamPlayer = null
+var _fan: AudioStreamPlayer = null
 
 func _ready() -> void:
-	for nm in ["switch", "jump", "land", "glide", "slip", "grow", "climb", "plate", "gate", "win", "reset"]:
+	for nm in ["switch", "jump", "land", "glide", "slip", "grow", "climb", "plate", "gate", "win", "reset", "shock", "fan"]:
 		var path: String = SFX_DIR + "sfx_%s.wav" % nm
 		if ResourceLoader.exists(path):
 			_streams[nm] = load(path)
@@ -28,6 +29,12 @@ func _ready() -> void:
 		_glide.stream = _looped(_streams["glide"])
 		_glide.volume_db = -9.0
 		add_child(_glide)
+	# 风扇转动的循环风声（第二关金属人接通电路后开）
+	if _streams.has("fan"):
+		_fan = AudioStreamPlayer.new()
+		_fan.stream = _looped(_streams["fan"])
+		_fan.volume_db = -14.0
+		add_child(_fan)
 	# BGM：循环
 	if ResourceLoader.exists(BGM_PATH):
 		_music = AudioStreamPlayer.new()
@@ -72,11 +79,23 @@ func set_gliding(on: bool) -> void:
 		_glide.stop()
 
 ## M：静音 / 恢复（返回切换后的状态）。
+## 第二关：风扇循环音（开/关）。
+func set_fan(on: bool) -> void:
+	if _fan == null:
+		return
+	if on:
+		if not muted and not _fan.playing:
+			_fan.play()
+	elif _fan.playing:
+		_fan.stop()
+
 func toggle_mute() -> bool:
 	muted = not muted
 	if muted:
 		if _glide != null:
 			_glide.stop()
+		if _fan != null:
+			_fan.stop()
 		if _music != null:
 			_music.stop()
 	elif _music != null and not _music.playing:

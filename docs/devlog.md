@@ -214,3 +214,27 @@
 **测试**：54 → **78 项**（插销锁门 → 踩板只颤 → 纸人拔插销 → 踩板门翻下 → 松脚弹回 → 长藤 → 门被扣住不再弹回；撞门/太轻/门颤/弹回/插销掉地 5 条错误反馈；提示 4 层 + 计数 + 收起 + 重置）
 
 **截图**：screenshots/r1_{0_start,1_latch,2_gate_open,3_gate_back,4_vine,5_propped,6_tips}.png → 目检：插销（红线头）清晰、藤沿门框爬到门轴被两个箍套住、提示面板文字完整无豆腐块
+
+## 2026-12-20 · 阶段 11：第二关「书桌 · 电与风」（+ 多关卡结构）
+
+用户说「做」之后按 `docs/level2-plan.md` 实现：
+
+**结构改造（最贵的一块）**：`main.gd` 原来只会建玩具箱（一关硬编码）。
+- 新增 `level` / `_lvl`（`Level` 节点，关卡几何全挂在它下面）；`_ready()` = `环境+相机 → _lvl → _build_chars → _build_hud → goto_level(1)`
+- `goto_level(n)`：清空 `_lvl`（`remove_child` + `queue_free`）→ `_reset_level_state()` 清两关状态 → 按关建场景（1=玩具箱 / 2=书桌）→ `cam_rig.set_home(...)` → 角色回 `_spawn_of(k)` → `set_active(1, true)`
+- `reset_room()` 现在就是 `goto_level(level)`；通关层 `_win_title/_win_sub` 按关换文案；第一关通关后 **空格** → `goto_level(2)`
+- `camera_rig` 新增 `home_target/home_pitch/home_dist/pan_x/pan_z` + `set_home()`（`reset_view` / `_clamp_target` 全按本关的家）
+- `_check_win` / `try_interact` / `_tip_layers` / `_tip_next_step` 全按 `level` 分发
+- 关卡 1 的全部 `_add_box(self…)` 改成 `_add_box(_lvl…)`；测试改 `main._lvl.get_node(...)`
+
+**第二关（`_build_desk()`）**：桌面 12×3.2（z −1.6..1.6，y=0）+ 桌裙桌腿 + 6 本立着的书墙（隐形边界）+ 前面敞开（桌沿）；桌沿外 z 3.0..5.4 有一张**椅子**（座面顶 y=−1.0，出口）；`Drawer` 节点（面板 + 黑缝 `DrawerSlit` + 托盘 `DrawerTray` + 电池 `Battery`，拉开 tween +0.75）；电池盒 + 两截断线（`WireA/WireB` + 两个铜线头 + `GapSpark` 打火）；小风扇（`FanHead` 圆盘 + 3 片 `FanBlades` + `WindDust` 粒子 + `WindBeam` 气带）；台灯（`LampShade` + `LampLight` OmniLight 1.35）；插线板 + 插头 `Plug`；**台灯的电线** 9 段 `_tube` 圆柱——横过桌面（x=3.6 处带电、带露铜 `CordBare` + 电弧 `CordArc`）→ 翻过桌沿垂到椅面 → 绕回插线板；涂鸦本（`NotebookArt` 复用蜡笔贴图）+ 铅笔 + 橡皮
+
+**逻辑**：`plugged / drawer_open / battery_in / circuit_on / fan_on`
+- `_check_l2(delta)`：扇叶旋转；`paper.in_wind = fan_on and _in_wind()`；带电电线危险带（|x−3.6|<0.3）：木人免疫、纸人 `_shock_paper` 弹开、金属人 `_shock_metal` 僵 1.5s；重角色进风区 toast「太重了，风托不起来」；掉下桌（y<−1.25）回出生点
+- `_interact_l2` 按距离分派：抽屉缝（纸人 → `_crawl_drawer`；别人 `_knock`「太厚了」）→ 取电池 `_take_battery` → 断口 `_gap_action`（金属人 `_conduct_metal` 弯身 42° + 抖动 tween + 扇叶/粒子/音效；再按 F `_release_metal`）→ 插头 `_plug_action`（木人 toggle `_set_plugged`；纸人/金属人触电）→ 滑索 `_rope_action`（木人恒可、金属人要断电、纸人「抓不住」）
+- `toy_char`：新增 `in_wind / wind_lift(24) / wind_push(2.6)`；滑翔判定 `velocity.y < 0 or in_wind`；滑翔且在风里 → `velocity.y += 24*dt`（封顶 1.35）、`velocity.z = max(velocity.z, 2.6)`
+- 音效：`gen_audio.py` 加 `sfx_shock`（嗞啦）、`sfx_fan`（无缝循环风声 1.2s，整数周期正弦 + 周期噪声）；`audio.gd` 加 13 个 SFX + `set_fan()` 循环播放器
+
+**测试**：新增 `tests/test_l2.gd` **57 项**（初始 / 木人撞抽屉 / 纸人钻抽屉 rotX>55° / 抽屉Δz / 托盘+电池 / 取电池 / 纸人弹开 / 木人电过不去 / 金属人接通 fan_on + frozen / 风可视化 / in_wind / 重角色「太重」/ 松手风停 / 再接通 / **乘风滑翔实测到椅面**（真按空格，最高 y>0.4）/ 没风飘不过去回起点 / 金属人碰插头僵住 / 木人拔插头（台灯灭 + 电弧灭）/ 金属人踩带电电线触电 / 木人滑索 / 金属人断电后滑索 / 通关 + 标题 / R 重置 / 切回第一关 / 第一关通关按空格进第二关）。`test_m0.gd` 78 项仍全过（SFX 11→13）
+
+**截图**：`tests/capture_l2.gd` → screenshots/l2_{0_start,1_drawer,2_fan,3_glide,4_unplugged,5_chair,6_tips}.png + l2_sheet.png

@@ -276,6 +276,37 @@ def sfx_reset() -> np.ndarray:
 
 
 # ------------------------------------------------------------------ BGM：玩具箱主题
+def sfx_shock() -> np.ndarray:
+    """电击「嗞啦」：高频噪声 + 抖动锯齿嗡。"""
+    rng = np.random.default_rng(21)
+    dur = 0.42
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    buzz = np.sign(np.sin(2 * np.pi * 105.0 * t + 0.9 * np.sin(2 * np.pi * 41.0 * t)))
+    noise = lp_noise(rng.standard_normal(n), 7000.0)
+    noise /= np.max(np.abs(noise))
+    mix = (noise * 0.55 + buzz * 0.25) * (1.0 + 0.6 * np.sin(2 * np.pi * 47.0 * t))
+    env = np.minimum(1.0, t / 0.006) * np.exp(-t / 0.12)
+    return finish(mix * env, 0.6)
+
+
+def sfx_fan() -> np.ndarray:
+    """风扇转动的循环风声（无缝 loop：整数周期正弦 + 周期噪声 + 叶片 10Hz 调制）。"""
+    rng = np.random.default_rng(22)
+    dur = 1.2
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    hum = 0.5 * np.sin(2 * np.pi * 95.0 * t) + 0.28 * np.sin(2 * np.pi * 190.0 * t + 0.4)
+    freqs = np.arange(60.0, 6000.0, 20.0) / dur          # 每 dur 秒整数个周期 → 首尾严丝合缝
+    amps = 1.0 / np.sqrt(freqs / 60.0)
+    ph = rng.uniform(0.0, 2 * np.pi, freqs.size)
+    noise = (amps[None, :] * np.sin(2 * np.pi * freqs[None, :] * t[:, None] + ph[None, :])).sum(axis=1)
+    noise /= np.max(np.abs(noise))
+    mod = 1.0 + 0.22 * np.sin(2 * np.pi * 10.0 * t)
+    buf = (hum * 0.5 + noise * 0.6) * mod
+    return finish(buf, 0.5, 0.0)                         # fade_ms=0：循环音不能有淡入淡出
+
+
 def bgm_toybox() -> np.ndarray:
     """「纸箱里的小早晨」：C 大调 · 84 BPM · 8 小节 · 22.9 秒循环。八音盒 + 软垫音 + 轻沙锤。"""
     rng = np.random.default_rng(20261219)
@@ -341,6 +372,8 @@ def main() -> int:
         "sfx_gate.wav": sfx_gate(),
         "sfx_win.wav": sfx_win(),
         "sfx_reset.wav": sfx_reset(),
+        "sfx_shock.wav": sfx_shock(),
+        "sfx_fan.wav": sfx_fan(),
     }
     for fname, buf in sfx.items():
         save_wav(os.path.join(OUT_DIR, fname), buf)
