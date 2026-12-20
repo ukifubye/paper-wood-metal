@@ -57,7 +57,7 @@ const L2_VINE_ANCHOR := Vector2(4.05, 1.42)     # 藤翻过桌沿的地方（滑
 const L2_SHELF_Y := 1.60                        # 书桌上方搁板的上表面（= 第一关的舞台）
 const L2_SPAWN := {1: Vector3(-1.3, 1.6, -1.42), 2: Vector3(-2.0, 1.6, -1.44), 3: Vector3(-0.6, 1.6, -1.42)}
 
-const HELP_COMPACT := "WASD 移动 · 空格 跳（纸人长按滑翔）· F 互动 · 1/2/3 切换 · R 重置 · H 提示 · Esc 菜单 · F1 键位/视角"
+const HELP_COMPACT := "WASD 移动 · 空格 跳（纸人长按滑翔）· F 互动 · R 重置 · H 提示 · Esc 菜单 · F1 键位/视角"
 const HELP_FULL := "WASD 移动 · 空格 跳（纸人长按滑翔）· F 互动 · 1/2/3 切换 · R 重置 · H 提示 · Esc 关提示\n视角：长按 Q/E 旋转 · 左键拖动 转/俯仰 · 右键拖动平移 · 滚轮/双指 缩放 · Z/X 俯仰 · C 镜头模式 · V 复位 · M 静音 · F1 收起提示"
 
 const CHAR_DEFS := {
