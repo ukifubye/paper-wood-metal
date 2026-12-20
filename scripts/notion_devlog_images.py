@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""把 screenshots/ 里的阶段截图挂到 Notion devlog 子页对应小节的末尾（幂等）。
+
+    python3 scripts/notion_devlog_images.py            # 按下面 MAPPING 补图（已存在的跳过）
+    python3 scripts/notion_devlog_images.py --check    # 只报告每节挂了哪些图
+
+依赖 ~/.hermes/tools/notion_api.py（含 upload_file / image_block）。
+新增一个阶段时：把截图放进 screenshots/，在 MAPPING 里加一行（小节标题关键字 → [(文件, 说明)]），
+再跑一次本脚本即可。截图说明会作为 Notion image 块的 caption。
+"""
+import json
+import os
+import sys
+import urllib.request
+
+sys.path.insert(0, os.path.expanduser("~/.hermes/tools"))
+import notion_api as n  # noqa: E402
+
+PAGE_ID = "43a802bb-94f3-8106-936c-e87fe33313a6"
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SHOTS = os.path.join(ROOT, "screenshots")
+
+# 小节标题（heading_2 文本里的关键字） → [(截图文件名, caption)]
+MAPPING = [
+    ("阶段 4：", [
+        ("anim_walk_sheet.png", "阶段 4 · 三只的程序化动效（高个走路片段 20 帧）"),
+    ]),
+    ("阶段 5b：", [
+        ("cam_states_sheet.png", "阶段 5b · 相机：俯仰 / 平移 / 缩放 / 旋转 机位状态"),
+    ]),
+    ("阶段 6：", [
+        ("pages_live.png", "阶段 6 · GitHub Pages 上线后的第一版页面"),
+    ]),
+    ("阶段 7：", [
+        ("art_before_after.png", "阶段 7 · 美术氛围：上＝旧版（Pages 线上），下＝新氛围"),
+    ]),
+    ("阶段 8：", [
+        ("cam2_sheet.png", "阶段 8 · 跟随镜头 / 切角色跟随 / 全局镜头拉到最近"),
+    ]),
+    ("阶段 9：", [
+        ("crawl_sheet.png", "阶段 9 · 纸人趴下钻门缝（7 帧：趴下 → 匍匐 → 出来 → 站起）"),
+    ]),
+    ("阶段 10：", [
+        ("r1_sheet.png", "阶段 10 · 第一关「一扇门 · 三把锁」的 7 个状态"),
+    ]),
+    ("阶段 12：", [
+        ("l2_5a_ropeslide.png", "阶段 12 · 吊着电线滑向座位（阶段 13 起已改为盆栽的藤）"),
+    ]),
+    ("阶段 13：", [
+        ("l2_sheet.png", "阶段 13 · 第一关＝书桌上方搁板 / 木人顺藤滑下 / 落到椅上 / 纸人乘风滑翔"),
+    ]),
+]
+
+
+def block_text(b):
+    t = b.get(b.get("type"), {})
+    rt = t.get("rich_text") or t.get("text") or []
+    return "".join(x.get("plain_text", "") for x in rt)
+
+
+def is_heading(b):
+    return str(b.get("type", "")).startswith("heading")
+
+
+def section_anchor(children, key):
+    """返回 (该小节标题块 id, 该小节最后一个块 id)。找不到返回 (None, None)。"""
+    for i, b in enumerate(children):
+        if b.get("type") == "heading_2" and key in block_text(b):
+            j = i + 1
+            while j < len(children) and not is_heading(children[j]):
+                j += 1
+            # 锚点 = 下一个标题之前最后一个块
+            return b["id"], children[j - 1]["id"]
+    return None, None
+
+
+def main():
+    check_only = "--check" in sys.argv
+    children = n._children(PAGE_ID)
+    print("devlog blocks:", len(children))
+    report = []
+    for key, items in MAPPING:
+        hid, anchor = section_anchor(children, key)
+        if hid is None:
+            print("!! 找不到小节:", key)
+            continue
+        # 幂等：该小节里已经有 image 就跳过
+        i0 = [k for k, b in enumerate(children) if b["id"] == hid][0]
+        j = i0 + 1
+        have = []
+        while j < len(children) and not is_heading(children[j]):
+            if children[j].get("type") == "image":
+                have.append(block_text({"type": "image", "image": children[j]["image"]}))
+            j += 1
+        if have:
+            report.append((key, "已有 %d 张" % len(have)))
+            continue
+        if check_only:
+            report.append((key, "缺图 %d 张" % len(items)))
+            continue
+        cur_anchor = anchor
+        for fname, caption in items:
+            path = os.path.join(SHOTS, fname)
+            if not os.path.exists(path):
+                print("!! 缺文件:", path)
+                continue
+            up = n.upload_file(path, "image/png")
+            if "__error__" in up:
+                print("!! 上传失败", fname, up)
+                break
+            blk = n.image_block(up["id"], caption)
+            r = n.request("/blocks/%s/children" % PAGE_ID, "PATCH",
+                          {"after": cur_anchor, "children": [blk]})
+            if "__error__" in r:
+                print("!! 插入失败", fname, str(r)[:300])
+                break
+            children = n._children(PAGE_ID)
+            # 新块 = cur_anchor 之后紧挨着的那个
+            idx = [k for k, b in enumerate(children) if b["id"] == cur_anchor][0]
+            cur_anchor = children[idx + 1]["id"]
+            print("  + %s  (%s)" % (fname, caption))
+        report.append((key, "插入 %d 张" % len(items)))
+
+    print("---- 结果 ----")
+    for k, v in report:
+        print("%-14s %s" % (k, v))
+
+    if not check_only:
+        # 回读验证
+        kids = n._children(PAGE_ID)
+        imgs = [b for b in kids if b.get("type") == "image"]
+        ok = 0
+        for b in imgs:
+            im = b["image"]
+            if im.get("type") == "file" and (im.get("file") or {}).get("url"):
+                ok += 1
+        print("image 块 %d 个，其中可访问(file+url) %d 个；总块数 %d" % (len(imgs), ok, len(kids)))
+
+
+if __name__ == "__main__":
+    main()

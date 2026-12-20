@@ -86,7 +86,8 @@ src/main.gd            场景搭建 / 状态机 / 互动 / HUD（纯代码建场
 src/toy_char.gd        CharacterBody3D 控制器（移动 / 跳跃 / 滑翔 / 程序化动效 / 相机相对输入）
 src/camera_rig.gd      轨道相机（目标点 + yaw + 俯仰 + 距离，阻尼；Q/Tab/拖动/右键/C，同 MM 手感）
 src/audio.gd           音频总管（SFX 池 + 滑翔风声循环 + BGM 循环 + M 静音；角色音高 纸1.25/木1.0/金属0.72）
-assets/audio/          sfx_*.wav ×11 + bgm_toybox.wav（全部 scripts/gen_audio.py 合成，无外部素材）
+assets/audio/          sfx_*.wav ×13 + bgm_toybox.wav（全部 scripts/gen_audio.py 合成，无外部素材）
+scripts/notion_devlog_images.py 把 screenshots/ 的阶段截图挂到 Notion devlog 对应小节（幂等；顶部 MAPPING 表：小节关键字 → 文件+caption）
 assets/models/         ch_paper.glb / ch_wood.glb / ch_metal.glb（Tripo，2K 贴图）
 assets/fonts/CJK.ttf   嵌入字体子集（Web 必需，否则中文变豆腐块）
 tests/test_m0.gd       第一关逻辑测试（78 项）
