@@ -326,3 +326,33 @@
 - 顺手修：`_act_ready` 初值应为 `true`，否则 `_build()` 末尾第一次 `_set_act(false)` 会被「状态没变」的早退跳过 → 按钮开局没置灰。
 - 测试：`test_touch` 49 → **51 项**（新增/改写断言：文案恒为「互动」、亮/灰随情境）；`test_m0` 78/78、`test_l2` 64/64、`test_input` PASS。
 - 截图：`s15b_touch_sheet.png`（开局灰 / 第一关门缝前亮 / 第二关盆栽旁亮 / 摇杆按住）——已挂 Notion。
+
+## 2026-12-20 · 阶段 16：图标化按钮 + 字体修复 + 提示面板自适应 + 菜单（保存/载入/退出/全屏）
+
+四条用户反馈：① 右上按钮纯文字不好看 → 每个加图标；② 有汉字不显示（如右上「菜单」）→ 全面排查；③ 提示面板四层全展开文本溢出黑框；④ 菜单要有保存游戏/载入游戏/退出游戏（存本地）+ 设置里有全屏显示勾选。
+
+**① 右上按钮 → `ToolBtn`（自绘矢量图标 + 文字）**
+- `src/touch_hud.gd` 新增内部类 `ToolBtn extends Button`：`_draw()` 里画图标 + `draw_string` 文字，`refit()` 按文字宽度算按钮宽（图标 22px + 6 间距 + 文字 + 两侧 14）。
+- 图标：**相机**（机身 + 镜头圈 + 取景器）= 全局/跟随 · **回转箭头**（3/4 弧 + 箭头）= 复位 · **灯泡**（泡 + 灯座 + 三道光）= 提示 · **三条横线** = 菜单。文字依次「全局/跟随」「复位」「提示」「菜单」。
+- 顺带：竖屏遮罩第二行去掉 `⟳`；通关触屏文案的 `☰` 改成「菜单」两个字。
+
+**② 汉字不显示 → 根因是「源字体里没有的字」**
+- 排查脚本（一行 Python）：把 `src/**/*.gd` 里出现过的字符 与 `assets/fonts/CJK.ttf` 的 cmap 对比 → 缺失的是 `☰ ⟳ 💡`（Noto Sans SC 无此字形，子集时被丢掉 → 运行时回退默认字体 → Web 上就是豆腐块）。`菜`/`单` 本身都在。
+- 处理：`☰`/`⟳` 全部改成自绘图标或纯文字；`scripts/subset_font.py` 末尾加「⚠️ 源字体里没有、会变豆腐块的字」告警（现在只剩注释/标点表里的 `↶ ↺ ⎌ ☰ ✗ 💡`，都不在 UI 上）。
+- 新增回归测试：`tests/test_menu.gd` 里遍历场上所有 Label/Button 的文本（含菜单、提示面板、触屏 UI），逐字 `main._font.has_char(c)` → **缺字 0**（菜单/提示/触屏 92 条文本）。
+
+**③ 提示面板溢出 → 面板跟着文本长**
+- `_refresh_tips()` 改成：`_font.get_multiline_string_size(txt, LEFT, 516, 17).y` 量文本高度 → 设置 `_tip_text.size`，页脚（已看 n/N + 再看一条 + Esc）跟着下移，`_tip_panel.size.y = 52 + 文本高 + 62`；面板加宽到 560、文本宽 516。触屏模式下居中（`_layout_hud`）。
+- 触屏下四层看完时「收起」只留右上角一个（底下那个重复的隐藏）。
+- 测试断言：两关四层全展开时 文本底 ≤ 面板高 − 40、按钮底 ≤ 面板高 − 4（第一关 245≤257、第二关 273≤282）。
+
+**④ 菜单：保存 / 载入 / 全屏显示 / 重开本关 / 退出游戏 / 静音**
+- `_build_pause_panel` 重做（460×542）：继续游戏 · 保存游戏 · 载入游戏 · 小标题「设置」+ `CheckButton` 全屏显示 · 重开本关 · 退出游戏 · 静音 · 底部小字说明（触屏/键盘两版）。
+- 存档：`SAVE_PATH = user://save.json`；`save_game()` 存 `{v, level, active, l1{latch_open,vine_grown,gate_open,gate_propped}, l2{drawer_open,battery_in,plugged,desk_vine}, pos{1,2,3:[x,y,z]}}`；`load_game()` = `goto_level(level)`（先把机关复原）→ `_apply_saved_state(d)` 把进度摆回去：插销隐藏+落地、藤 scale=1、门轴 `rotation.z = GATE_OPEN_DEG`、抽屉 z=0.75 + 托盘可见、电池隐藏 + 火花亮、`_set_plugged()`、桌藤可见 + scale=1、三只位置、当前角色。
+- **Esc 也能开菜单**（键盘玩家没 ☰ 按钮）：`KEY_ESCAPE` → 有提示面板先收面板，否则 `toggle_pause()`。`HELP_COMPACT` 加了「Esc 菜单」。
+- 全屏：`is_fullscreen()`（web 读 `!!document.fullscreenElement`，桌面读 `window_get_mode`）+ `_menu_fullscreen(on)`（web `requestFullscreen/exitFullscreen`，桌面 `window_set_mode`）；每次开菜单用 `set_pressed_no_signal` 同步勾选状态。
+- 退出：桌面 `get_tree().quit()`；web `window.close()` + 关不掉就 toast 提示先保存。
+
+**验证**：`tests/test_menu.gd` **29 项**全过（菜单按钮齐全 / Esc 开关菜单 / 第一关存档→重开→载入：4 个状态 + 3 个外观 + 位置 + 当前角色 / 第二关：抽屉 0.75 + 托盘 + 电池 + 插头拔掉台灯灭 + 桌藤 / 无存档 load 返回 false / 全屏勾选同步 + 切换不报错 / 提示面板两关不溢出 / 界面汉字字形全覆盖）；`test_m0` 78、`test_l2` 64、`test_touch` 51、`test_input` PASS。字体子集重跑 886 字。
+**截图**：`iter16_1_tools.png`（带图标的一排）· `iter16_2_menu.png`（菜单+全屏勾选）· `iter16_3_tips_l2.png`（第二关四层提示不溢出）→ 拼图 `s16_iter_sheet.png`（已挂 Notion）。
+**坑**：内部类 `extends Button` 里不能定义 `var icon`（Button 原生已有 `icon` 属性 → `Parse Error: Member "icon" redefined`），改用 `glyph`。

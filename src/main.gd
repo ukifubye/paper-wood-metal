@@ -56,7 +56,7 @@ const L2_VINE_ANCHOR := Vector2(4.05, 1.42)     # 藤翻过桌沿的地方（滑
 const L2_SHELF_Y := 1.60                        # 书桌上方搁板的上表面（= 第一关的舞台）
 const L2_SPAWN := {1: Vector3(-1.3, 1.6, -1.42), 2: Vector3(-2.0, 1.6, -1.44), 3: Vector3(-0.6, 1.6, -1.42)}
 
-const HELP_COMPACT := "WASD 移动 · 空格 跳（纸人长按滑翔）· F 互动 · 1/2/3 切换 · R 重置 · H 提示 · F1 键位/视角"
+const HELP_COMPACT := "WASD 移动 · 空格 跳（纸人长按滑翔）· F 互动 · 1/2/3 切换 · R 重置 · H 提示 · Esc 菜单 · F1 键位/视角"
 const HELP_FULL := "WASD 移动 · 空格 跳（纸人长按滑翔）· F 互动 · 1/2/3 切换 · R 重置 · H 提示 · Esc 关提示\n视角：长按 Q/E 旋转 · 左键拖动 转/俯仰 · 右键拖动平移 · 滚轮/双指 缩放 · Z/X 俯仰 · C 镜头模式 · V 复位 · M 静音 · F1 收起提示"
 
 const CHAR_DEFS := {
@@ -145,6 +145,8 @@ var _tip_close_btn: Button
 var _tip_esc_lbl: Label
 var _pause_panel: Panel
 var _pause_mute_btn: Button
+var _pause_fs_btn: CheckButton
+var _pause_note: Label
 var _win_bg: ColorRect
 var _touch: CanvasLayer
 var _win_layer: CanvasLayer
@@ -746,8 +748,8 @@ func _build_hud() -> void:
 	# 右下角「提示」按钮 + 提示面板（按 H 或点按钮才展开）
 	_tip_btn = _make_button(layer, "提示  H", 18, Vector2(1140, 648), Vector2(118, 46), toggle_tips)
 	_tip_panel = Panel.new()
-	_tip_panel.position = Vector2(752, 296)
-	_tip_panel.size = Vector2(506, 336)
+	_tip_panel.position = Vector2(700, 200)
+	_tip_panel.size = Vector2(560, 320)
 	_tip_panel.add_theme_stylebox_override("panel", _btn_style(Color(0.17, 0.12, 0.07, 0.95), Color(0.80, 0.63, 0.38), 16))
 	_tip_panel.visible = false
 	layer.add_child(_tip_panel)
@@ -757,14 +759,14 @@ func _build_hud() -> void:
 	_tip_text = _make_label(_tip_panel, 17, Color(0.96, 0.90, 0.79))
 	_tip_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_tip_text.position = Vector2(22, 52)
-	_tip_text.size = Vector2(460, 190)
+	_tip_text.size = Vector2(516, 190)
 	_tip_count = _make_label(_tip_panel, 14, Color(0.72, 0.62, 0.46))
-	_tip_count.position = Vector2(22, 252)
-	_tip_more = _make_button(_tip_panel, "再看一条  H", 16, Vector2(304, 274), Vector2(180, 44), unlock_next_tip)
+	_tip_count.position = Vector2(22, 250)
+	_tip_more = _make_button(_tip_panel, "再看一条  H", 16, Vector2(358, 240), Vector2(180, 44), unlock_next_tip)
 	_tip_esc_lbl = _make_label(_tip_panel, 13, Color(0.60, 0.51, 0.38))
 	_tip_esc_lbl.text = "Esc 收起"
 	_tip_esc_lbl.position = Vector2(22, 286)
-	_tip_close_btn = _make_button(_tip_panel, "收起", 15, Vector2(392, 12), Vector2(96, 40), _close_tips)
+	_tip_close_btn = _make_button(_tip_panel, "收起", 15, Vector2(442, 10), Vector2(96, 40), _close_tips)
 	_tip_close_btn.visible = false
 
 	_win_layer = CanvasLayer.new()
@@ -789,22 +791,43 @@ func _build_hud() -> void:
 	_build_pause_panel(layer)
 	_layout_hud()
 
-# ---------- ☰ 菜单（触屏用；把 R / M / F1 这些键盘键收进来，免得手机上没处按）----------
+# ---------- ☰ 菜单（触屏与键盘共用：Esc 打开）：保存 / 载入 / 全屏显示 / 重开本关 / 退出 ----------
 func _build_pause_panel(layer: CanvasLayer) -> void:
 	_pause_panel = Panel.new()
-	_pause_panel.size = Vector2(440, 318)
+	_pause_panel.size = Vector2(460, 542)
 	_pause_panel.add_theme_stylebox_override("panel", _btn_style(Color(0.17, 0.12, 0.07, 0.96), Color(0.80, 0.63, 0.38), 16))
 	_pause_panel.visible = false
 	layer.add_child(_pause_panel)
 	var t := _make_label(_pause_panel, 22, Color(0.95, 0.84, 0.62))
 	t.text = "菜单"
-	t.position = Vector2(24, 16)
-	_make_button(_pause_panel, "继续游戏", 18, Vector2(24, 64), Vector2(392, 52), toggle_pause)
-	_make_button(_pause_panel, "重开本关", 18, Vector2(24, 126), Vector2(392, 52), _pause_reset)
-	_pause_mute_btn = _make_button(_pause_panel, "静音：关", 18, Vector2(24, 188), Vector2(392, 52), _pause_mute)
-	var note := _make_label(_pause_panel, 13, Color(0.62, 0.53, 0.40))
-	note.text = "手机：左边摇杆走 · 右边两个键（互动 / 跳）· 空白处拖动转镜头"
-	note.position = Vector2(24, 262)
+	t.position = Vector2(24, 14)
+	_make_button(_pause_panel, "继续游戏", 18, Vector2(24, 56), Vector2(412, 50), toggle_pause)
+	_make_button(_pause_panel, "保存游戏", 18, Vector2(24, 114), Vector2(412, 50), _menu_save)
+	_make_button(_pause_panel, "载入游戏", 18, Vector2(24, 172), Vector2(412, 50), _menu_load)
+	var st := _make_label(_pause_panel, 14, Color(0.66, 0.56, 0.42))
+	st.text = "设置"
+	st.position = Vector2(26, 236)
+	_pause_fs_btn = CheckButton.new()
+	_pause_fs_btn.text = "全屏显示"
+	_pause_fs_btn.position = Vector2(18, 258)
+	_pause_fs_btn.size = Vector2(300, 44)
+	_pause_fs_btn.focus_mode = Control.FOCUS_NONE
+	_pause_fs_btn.add_theme_font_override("font", _font)
+	_pause_fs_btn.add_theme_font_size_override("font_size", 17)
+	_pause_fs_btn.add_theme_color_override("font_color", Color(0.96, 0.89, 0.76))
+	_pause_fs_btn.add_theme_color_override("font_pressed_color", Color(1.0, 0.93, 0.78))
+	_pause_fs_btn.add_theme_color_override("font_hover_color", Color(1.0, 0.95, 0.85))
+	_pause_fs_btn.add_theme_color_override("font_hover_pressed_color", Color(1.0, 0.95, 0.85))
+	_pause_fs_btn.add_theme_color_override("font_focus_color", Color(0.96, 0.89, 0.76))
+	_pause_fs_btn.toggled.connect(_menu_fullscreen)
+	_pause_panel.add_child(_pause_fs_btn)
+	_make_button(_pause_panel, "重开本关", 18, Vector2(24, 316), Vector2(412, 50), _pause_reset)
+	_make_button(_pause_panel, "退出游戏", 18, Vector2(24, 374), Vector2(412, 50), _menu_quit)
+	_pause_mute_btn = _make_button(_pause_panel, "静音：关", 18, Vector2(24, 432), Vector2(412, 50), _pause_mute)
+	_pause_note = _make_label(_pause_panel, 12, Color(0.62, 0.53, 0.40))
+	_pause_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_pause_note.position = Vector2(24, 490)
+	_pause_note.size = Vector2(412, 44)
 
 func toggle_pause() -> void:
 	if _pause_panel == null:
@@ -815,6 +838,14 @@ func toggle_pause() -> void:
 		_close_tips()
 		if _pause_mute_btn != null:
 			_pause_mute_btn.text = "静音：%s" % ("开" if (audio != null and audio.muted) else "关")
+		if _pause_fs_btn != null:
+			_pause_fs_btn.set_pressed_no_signal(is_fullscreen())
+		if _pause_note != null:
+			if touch_mode:
+				_pause_note.text = "存档保存在本机（这台设备上）· 手机：左边摇杆走 · 右下 互动/跳 · 空白处拖动转镜头"
+			else:
+				_pause_note.text = "存档保存在本机（这台设备上）· Esc 开/关菜单 · R 重开本关 · M 静音"
+		_layout_hud()
 
 func _pause_reset() -> void:
 	toggle_pause()
@@ -826,6 +857,156 @@ func _pause_mute() -> void:
 	if _pause_mute_btn != null:
 		_pause_mute_btn.text = "静音：%s" % ("开" if audio.muted else "关")
 	_update_hud()
+
+# ---------- 存档（存玩家本机：user://save.json）----------
+const SAVE_PATH := "user://save.json"
+
+func has_save() -> bool:
+	return FileAccess.file_exists(SAVE_PATH)
+
+func _save_dict() -> Dictionary:
+	var pos := {}
+	for key in [1, 2, 3]:
+		if chars.has(key):
+			var p: Vector3 = chars[key].position
+			pos[str(key)] = [p.x, p.y, p.z]
+	return {
+		"v": 1,
+		"level": level,
+		"active": active_kind,
+		"l1": {"latch_open": latch_open, "vine_grown": vine_grown, "gate_open": gate_open, "gate_propped": gate_propped},
+		"l2": {"drawer_open": drawer_open, "battery_in": battery_in, "plugged": plugged, "desk_vine": desk_vine},
+		"pos": pos,
+	}
+
+func save_game() -> bool:
+	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(JSON.stringify(_save_dict()))
+	f.close()
+	return true
+
+func load_game() -> bool:
+	if not FileAccess.file_exists(SAVE_PATH):
+		return false
+	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if f == null:
+		return false
+	var d = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(d) != TYPE_DICTIONARY:
+		return false
+	var lv: int = int(d.get("level", 1))
+	if lv != 1 and lv != 2:
+		lv = 1
+	goto_level(lv)                      # 先把这一关复原（机关/角色都回初始），再把存档里的进度摆回去
+	_apply_saved_state(d)
+	return true
+
+## 把存档里的进度「摆回」刚重建好的关卡（只动状态与对应外观，不播音效、不弹提示）
+func _apply_saved_state(d: Dictionary) -> void:
+	var l1: Dictionary = d.get("l1", {})
+	var l2: Dictionary = d.get("l2", {})
+	if level == 1:
+		if bool(l1.get("latch_open", false)):
+			latch_open = true
+			if _latch != null:
+				_latch.visible = false
+			if _latch_fallen != null:
+				_latch_fallen.visible = true
+		if bool(l1.get("vine_grown", false)):
+			vine_grown = true
+			if _vine_root != null:
+				_vine_root.visible = true
+				_vine_root.scale = Vector3.ONE
+		if bool(l1.get("gate_propped", false)):
+			gate_propped = true
+			latch_open = true
+		if bool(l1.get("gate_open", false)):
+			gate_open = true
+			if _hinge != null:
+				_hinge.rotation.z = deg_to_rad(GATE_OPEN_DEG)
+	else:
+		if bool(l2.get("drawer_open", false)):
+			drawer_open = true
+			if _drawer != null:
+				_drawer.position.z = 0.75
+			if _drawer_tray != null:
+				_drawer_tray.visible = true
+			if _battery != null:
+				_battery.visible = true
+		if bool(l2.get("battery_in", false)):
+			battery_in = true
+			if _battery != null:
+				_battery.visible = false
+			if _gap_spark != null:
+				_gap_spark.visible = true
+		_set_plugged(bool(l2.get("plugged", true)))
+		if bool(l2.get("desk_vine", false)):
+			desk_vine = true
+			if _desk_vine != null:
+				_desk_vine.visible = true
+				_desk_vine.scale = Vector3.ONE
+	var pos: Dictionary = d.get("pos", {})
+	for key in [1, 2, 3]:
+		if not chars.has(key):
+			continue
+		var arr = pos.get(str(key), null)
+		if typeof(arr) == TYPE_ARRAY and arr.size() == 3:
+			chars[key].position = Vector3(float(arr[0]), float(arr[1]), float(arr[2]))
+			chars[key].velocity = Vector3.ZERO
+			chars[key].in_wind = false
+	var act: int = int(d.get("active", 1))
+	if chars.has(act):
+		set_active(act, true)
+
+func _menu_save() -> void:
+	var ok: bool = save_game()
+	if pause_open:
+		toggle_pause()
+	if ok:
+		_toast("已保存进度（保存在这台设备上）", 2.2)
+	else:
+		_toast("保存失败：写不了存档", 2.2)
+
+func _menu_load() -> void:
+	if not has_save():
+		if pause_open:
+			toggle_pause()
+		_toast("还没有存档——先「保存游戏」", 2.2)
+		return
+	if pause_open:
+		toggle_pause()
+	if load_game():
+		_toast("已载入存档", 1.8)
+	else:
+		_toast("读档失败：存档损坏了", 2.2)
+
+func _menu_quit() -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.close()")            # 浏览器一般只允许脚本关自己开的页；关不掉就给个提示
+		if pause_open:
+			toggle_pause()
+		_toast("如果页面没关掉：可以直接关标签页。下次记得先「保存游戏」", 3.4)
+	else:
+		get_tree().quit()
+
+# ---------- 全屏（设置里那个勾）----------
+func is_fullscreen() -> bool:
+	if OS.has_feature("web"):
+		var r = JavaScriptBridge.eval("!!(document.fullscreenElement)")
+		return bool(r) if r != null else false
+	return DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+
+func _menu_fullscreen(on: bool) -> void:
+	if OS.has_feature("web"):
+		if on:
+			JavaScriptBridge.eval("document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(function(){})")
+		else:
+			JavaScriptBridge.eval("if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen()")
+	else:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if on else DisplayServer.WINDOW_MODE_WINDOWED)
 
 # ---------- 触屏模式 / HUD 重排（不同宽高比下都贴边）----------
 func set_touch_mode(on: bool) -> void:
@@ -899,9 +1080,32 @@ func _refresh_tips() -> void:
 	var lines: Array = []
 	for i in range(n):
 		lines.append("· " + String(layers[i]))
-	_tip_text.text = "\n".join(lines)
+	var txt: String = "\n".join(lines)
+	_tip_text.text = txt
+	# 自动排版：文本多高面板就多高（页脚跟着往下推）→ 四层全展开也不会溢出黑框
+	var tw: float = 516.0
+	var th: float = 17.0
+	if _font != null:
+		th = _font.get_multiline_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, tw, 17).y
+	var h: float = maxf(th + 4.0, 40.0)
+	_tip_text.size = Vector2(tw, h)
 	_tip_count.text = "已看 %d / %d 条" % [n, layers.size()]
 	_tip_more.text = ("再看一条" if touch_mode else "再看一条  H") if n < layers.size() else ("收起" if touch_mode else "收起  H")
+	if _tip_more.text.begins_with("收起") and touch_mode and _tip_close_btn != null:
+		_tip_more.visible = false        # 触屏：右上角已经有「收起」，底下这个就不重复了
+	else:
+		_tip_more.visible = true
+	var foot_y: float = 52.0 + h + 6.0
+	_tip_count.position = Vector2(22.0, foot_y)
+	_tip_more.position = Vector2(_tip_panel.size.x - 22.0 - 180.0, foot_y - 8.0)
+	if _tip_esc_lbl != null:
+		_tip_esc_lbl.position = Vector2(22.0, foot_y + 40.0)
+	if _tip_close_btn != null:
+		_tip_close_btn.position = Vector2(_tip_panel.size.x - 22.0 - 96.0, 10.0)
+	var ph: float = foot_y + 44.0 + 16.0
+	_tip_panel.size = Vector2(_tip_panel.size.x, ph)
+	if touch_mode:
+		_layout_hud()
 	_tip_panel.visible = tips_open
 
 ## 四层提示：目标 → 观察 → 天性 → 下一步（只有最后一层才说做法）
@@ -982,6 +1186,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_ESCAPE:
 				if tips_open:
 					_close_tips()
+				else:
+					toggle_pause()
 
 # ---------- 角色切换 ----------
 func set_active(k: int, force: bool = false) -> void:
@@ -1156,7 +1362,7 @@ func _check_win() -> void:
 		_win_title.text = "逃出玩具箱！" if level == 1 else "逃出书桌！"
 	if _win_sub != null:
 		if touch_mode:
-			_win_sub.text = "点一下屏幕 → 下一站：书桌（2）" if level == 1 else "下一站：厨房（待续）　·　☰ 里可重玩本关"
+			_win_sub.text = "点一下屏幕 → 下一站：书桌（2）" if level == 1 else "下一站：厨房（待续）　·　菜单里可重玩本关"
 		else:
 			_win_sub.text = "按 空格 → 下一站：书桌（2）　·　R 重开本关" if level == 1 else "下一站：厨房（待续）　·　R 重玩本关"
 	_win_layer.visible = true

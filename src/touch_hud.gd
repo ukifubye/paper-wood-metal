@@ -40,6 +40,70 @@ var _st_tool_press: StyleBoxFlat
 
 # ============================================================ 内部控件类
 
+class ToolBtn extends Button:
+	## 右上角小按钮：自绘矢量图标 + 文字（图标：相机 / 回转箭头 / 灯泡 / 三条横线）
+	var glyph := "cam"
+	var label := ""
+	var font: Font = null
+	var fsize := 15
+
+	func _init() -> void:
+		focus_mode = Control.FOCUS_NONE
+		text = ""
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+
+	func set_label(t: String) -> void:
+		if t == label:
+			return
+		label = t
+		refit()
+
+	func refit() -> void:
+		if font == null:
+			return
+		var tw: float = font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize).x
+		custom_minimum_size = Vector2(14.0 + 22.0 + 6.0 + tw + 14.0, 46.0)
+		size = custom_minimum_size
+		queue_redraw()
+
+	func _draw() -> void:
+		if font == null:
+			return
+		var col := Color(1.0, 0.95, 0.84)
+		var cy: float = size.y * 0.5
+		_draw_icon(Vector2(14.0 + 11.0, cy), col)
+		draw_string(font, Vector2(14.0 + 22.0 + 6.0, cy + float(fsize) * 0.36), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, col)
+
+	func _draw_icon(c: Vector2, col: Color) -> void:
+		var ink := Color(0.20, 0.14, 0.09, 0.9)
+		match glyph:
+			"cam":
+				# 相机：机身 + 镜头圈 + 取景器小凸起
+				draw_rect(Rect2(c.x - 10.0, c.y - 5.0, 20.0, 14.0), col, false, 2.0)
+				draw_circle(c + Vector2(0.0, 2.0), 4.6, col)
+				draw_circle(c + Vector2(0.0, 2.0), 2.0, ink)
+				draw_line(c + Vector2(-4.0, -5.0), c + Vector2(4.0, -5.0), col, 2.2, true)
+				draw_rect(Rect2(c.x - 4.0, c.y - 7.4, 8.0, 2.6), col)
+			"reset":
+				# 回转箭头：3/4 弧 + 箭头
+				draw_arc(c, 8.0, deg_to_rad(-50.0), deg_to_rad(215.0), 20, col, 2.0, true)
+				var a: float = deg_to_rad(-50.0)
+				var tip := c + Vector2(cos(a), sin(a)) * 8.0
+				draw_colored_polygon(PackedVector2Array([tip + Vector2(-1.0, -5.5), tip + Vector2(5.5, 0.5), tip + Vector2(-3.5, 4.5)]), col)
+			"bulb":
+				# 灯泡：玻璃泡 + 灯座 + 三道光
+				draw_circle(c + Vector2(0.0, -2.0), 6.4, col)
+				draw_rect(Rect2(c.x - 3.4, c.y + 4.4, 6.8, 4.6), col)
+				draw_line(c + Vector2(-11.0, -9.0), c + Vector2(-8.0, -6.0), col, 1.7, true)
+				draw_line(c + Vector2(11.0, -9.0), c + Vector2(8.0, -6.0), col, 1.7, true)
+				draw_line(c + Vector2(0.0, -12.5), c + Vector2(0.0, -9.4), col, 1.7, true)
+			"menu":
+				# 三条横线（汉堡菜单）
+				for i in 3:
+					var y: float = c.y - 5.5 + float(i) * 5.5
+					draw_line(Vector2(c.x - 10.0, y), Vector2(c.x + 10.0, y), col, 2.2, true)
+
+
 class StickZone extends Control:
 	signal moved(v: Vector2)
 	const RADIUS := 74.0
@@ -233,7 +297,7 @@ func _build() -> void:
 	rt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rv.add_child(rt)
 	var rs := Label.new()
-	rs.text = "这个游戏的画面是横屏的  ⟳"
+	rs.text = "这个游戏的画面是横屏的"
 	rs.add_theme_font_override("font", _font())
 	rs.add_theme_font_size_override("font_size", 18)
 	rs.add_theme_color_override("font_color", Color(0.72, 0.62, 0.47))
@@ -299,11 +363,11 @@ func _build() -> void:
 	tools.add_theme_constant_override("separation", 6)
 	tools.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ui.add_child(tools)
-	_cam_btn = _tool_btn("镜头 全局", _on_cam)
+	_cam_btn = _tool_btn("cam", "全局", _on_cam)
 	tools.add_child(_cam_btn)
-	tools.add_child(_tool_btn("复位", _on_reset))
-	tools.add_child(_tool_btn("提示", _on_tips))
-	tools.add_child(_tool_btn("☰", _on_menu))
+	tools.add_child(_tool_btn("reset", "复位", _on_reset))
+	tools.add_child(_tool_btn("bulb", "提示", _on_tips))
+	tools.add_child(_tool_btn("menu", "菜单", _on_menu))
 
 	# 右下：互动（上）+ 跳（下）两个圆
 	_st_jump = _rrect(Color(0.97, 0.64, 0.36, 0.92), Color(1.0, 0.92, 0.78, 0.95), 62, 3, 0)
@@ -386,20 +450,18 @@ func _chip_style(on: bool) -> StyleBoxFlat:
 		return _rrect(Color(0.78, 0.42, 0.20, 0.96), Color(1.0, 0.86, 0.62, 0.95), 16, 2, 0)
 	return _rrect(Color(0.22, 0.16, 0.11, 0.72), Color(0.62, 0.50, 0.34, 0.60), 16, 1, 0)
 
-func _tool_btn(txt: String, cb: Callable) -> Button:
-	var b := Button.new()
-	b.text = txt
-	b.focus_mode = Control.FOCUS_NONE
-	b.add_theme_font_override("font", _font())
-	b.add_theme_font_size_override("font_size", 15)
-	b.add_theme_color_override("font_color", Color(0.96, 0.89, 0.74))
-	b.add_theme_color_override("font_hover_color", Color(1.0, 0.95, 0.84))
-	b.add_theme_color_override("font_pressed_color", Color(1.0, 0.95, 0.84))
+func _tool_btn(icon: String, txt: String, cb: Callable) -> Button:
+	var b := ToolBtn.new()
+	b.glyph = icon
+	b.label = txt
+	b.font = _font()
+	b.fsize = 15
 	b.add_theme_stylebox_override("normal", _st_tool)
 	b.add_theme_stylebox_override("hover", _st_tool)
 	b.add_theme_stylebox_override("pressed", _st_tool_press)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	b.pressed.connect(cb)
+	b.refit()
 	return b
 
 # ============================================================ 开关 / 每帧
@@ -452,7 +514,7 @@ func _process(_dt: float) -> void:
 	var m: int = int(main.cam_rig.mode) if main.cam_rig != null else 0
 	if m != _cam_mode_shown:
 		_cam_mode_shown = m
-		_cam_btn.text = "镜头 跟随" if m == 1 else "镜头 全局"
+		(_cam_btn as ToolBtn).set_label("跟随" if m == 1 else "全局")
 
 func _set_act(ready: bool) -> void:
 	if ready == _act_ready:

@@ -35,7 +35,12 @@ s = subset.Subsetter(opts)
 s.populate(text="".join(sorted(chars)))
 s.subset(font)
 subset.save_font(font, out, opts)
-print("子集字符数:", len(TTFont(out).getBestCmap()))
+_cmap = set(TTFont(out).getBestCmap())
+print("子集字符数:", len(_cmap))
+# 源字体里没有的字（会显示成豆腐块）—— 这些别直接显示在 UI 上，要么换字要么用图标画
+_missing = sorted(c for c in chars if c.isprintable() and not c.isspace() and ord(c) not in _cmap)
+if _missing:
+    print("⚠️ 源字体里没有、显示会变豆腐块的字（%d 个）: %s" % (len(_missing), " ".join("U+%04X(%s)" % (ord(c), c) for c in _missing)))
 
 # ── 注入 Noto Sans SC 没有的字形（撤销符号 ↶/↺ 来自 DejaVu、⎌ 来自 Noto Sans Symbols），都是 OFL。
 # 源字体放 /tmp/mm_font/（不入库）；找不到就跳过（图标会退回引擎默认字体）。

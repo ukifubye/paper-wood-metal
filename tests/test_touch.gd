@@ -134,7 +134,7 @@ func _run() -> void:
 	th._on_cam()
 	await _frames(3)
 	_ok(main.cam_rig.mode != mode0, "点「镜头」→ 切镜头模式（全局↔跟随）")
-	_ok(th._cam_btn.text.find("跟随") >= 0, "镜头按钮文字跟着变「跟随」（%s）" % th._cam_btn.text)
+	_ok(String(th._cam_btn.label) == "跟随", "镜头按钮文字跟着变「跟随」（%s）" % th._cam_btn.label)
 	th._on_reset()
 	await _frames(3)
 	_ok(main.cam_rig.mode == 0, "点「复位」→ 回全局镜头")
