@@ -76,7 +76,7 @@ func _run() -> void:
 			names.append(String((ch as Button).text))
 			ys[String((ch as Button).text)] = (ch as Control).position.y
 	_ok(names.has("操作设置"), "Esc 菜单里有「操作设置」")
-	_ok(ys.get("操作设置", 0.0) > ys.get("保存游戏", 0.0) and ys.get("操作设置", 0.0) < ys.get("全屏显示", 0.0), "「操作设置」排靠下：在保存/载入下面、全屏显示上面（y=%.0f）" % ys.get("操作设置", -1.0))
+	_ok(ys.get("操作设置", 0.0) > ys.get("保存游戏", 0.0) and ys.get("操作设置", 0.0) < main._pause_fs_btn.position.y, "「操作设置」排靠下：在保存/载入下面、全屏显示上面（y=%.0f < 开关 y=%.0f）" % [ys.get("操作设置", -1.0), main._pause_fs_btn.position.y])
 
 	# ---------- 打开改键面板 ----------
 	main._open_keys_panel()

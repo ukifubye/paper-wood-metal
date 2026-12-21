@@ -427,3 +427,16 @@
 
 **验证**：新增 `tests/test_keys.gd` **36 项**（默认键位 / 键帽 token（W A S D 各自键帽、空格宽键帽+␣、无「空格」文字、文案含「跳/滑翔」无「跳」）/ 键帽条在左下角 / 菜单有「操作设置」且位置靠下 / 改键面板 12 项 / 改键 F→G 生效且键帽条同步 / 重键对调 / 新键驱动切人·镜头模式 / Esc 取消 / 面板开着 Esc 回菜单 / 恢复默认 / 存盘重读 / 新键仍收提示牌 / 字形覆盖）；`test_m0` 78、`test_l2` 64、`test_touch` 51、`test_menu` 53、`test_gestures` 23、`test_input` PASS；字体子集 949 字。
 **截图**：`iter19_1_desktop_hints.png`（左下键帽条 + 紫标记）· `iter19_2_marker_close.png`（紫色光环 + 锥近景）· `iter19_3_keys_panel.png`（操作设置面板，正在设「互动」）· `iter19_4b_latch_zoom.png`（无挂锁的插销）· `iter19_5b_jump_crop.png`（触屏「跳/滑翔」按钮）→ 拼图 `s19_iter_sheet.png`（已挂 Notion）。
+
+## 2026-12-20 · 阶段 20：全屏开关放大（自绘滑动开关）+ 首次触摸强制全屏
+
+**① 菜单「全屏显示」的开关太小 → 换成自绘大开关**
+- 新文件 `src/switch_btn.gd`（`SwitchBtn extends Button`，自绘）：左边文字 + 右边滑动开关（椭圆轨道 + 白色圆形滑块，开时轨道橙色、滑块靠右并带一个深色小对勾）。
+- 触屏：字号 36、轨道 96×52、滑块直径 42（原来 CheckButton 的勾选图标只有十几像素，手机 ×0.66 后看不清）；键鼠：22、64×34。
+- 用法和原来一样：`_menu_fullscreen(on)` 接 `switched` 信号；`toggle_pause()` 里用 `set_on_no_signal(is_fullscreen())` 同步状态。
+
+**② 首次触摸强制全屏（横屏）**
+- `_web_auto_fullscreen()` 的 JS 重写：`go()` 里先试 `requestFullscreen()`（成功 → `screen.orientation.lock('landscape')`）；加载时试一次；之后在 **capture 阶段** 监听 `pointerdown / touchstart / touchend / pointerup / click / keydown`（`{capture:true, passive:true}`，抢在引擎 consume 事件之前），玩家第一次点屏幕任何位置就进全屏 + 锁横屏；**真的进去了才撤监听**（被拒绝则在下一触摸继续重试）；另挂 `fullscreenchange / webkitfullscreenchange` 兜底补一次 orientation lock；留 `window.__pwAutoFs`、`window.__pwGo` 供真机核对。JS 用 `node --check` 过语法。
+
+**验证**：`test_menu` 53 → **56 项**（开关是 SwitchBtn、标签「全屏显示」、`.on` 状态与 `is_fullscreen()` 一致、触屏轨道 ≥90×48 / 占满行宽、点一下翻转）；`test_m0` 78、`test_l2` 64、`test_touch` 51、`test_gestures` 23、`test_keys` 36、`test_input` PASS；字体子集 962 字。
+**截图**：`iter20_1_touch_menu_switch.png`（触屏菜单）· `iter20_2_switch_zoom.png`（开关放大）→ `s20_iter_sheet.png`（已挂 Notion）。

@@ -10,6 +10,7 @@ const TouchHud = preload("res://src/touch_hud.gd")
 const RoleBar = preload("res://src/role_bar.gd")
 const Keybinds = preload("res://src/keybinds.gd")
 const KeyHints = preload("res://src/key_hints.gd")
+const SwitchBtn = preload("res://src/switch_btn.gd")
 const InputState = preload("res://src/input_state.gd")
 
 # ---------- 房间 / 玩具箱几何 ----------
@@ -162,7 +163,7 @@ var _tip_close_btn: Button
 var _tip_esc_lbl: Label
 var _pause_panel: Panel
 var _pause_mute_btn: Button
-var _pause_fs_btn: CheckButton
+var _pause_fs_btn: SwitchBtn
 var _pause_note: Label
 var _pause_layer: CanvasLayer
 var _pause_touch_built: bool = false
@@ -1005,18 +1006,17 @@ func _build_pause_panel(layer: CanvasLayer) -> void:
 	y += gap * 1.2
 	# ---- 全屏显示：菜单最底下，字号最大（手机上不放大也能一眼看到）----
 	var fsf: int = 36 if big else 22
-	var fh: float = (bh + 18.0) if big else (bh + 4.0)
-	_pause_fs_btn = CheckButton.new()
-	_pause_fs_btn.text = "全屏显示"
-	_pause_fs_btn.position = Vector2(pad - 10.0, y)
-	_pause_fs_btn.size = Vector2(bw + 20.0, fh)
-	_pause_fs_btn.focus_mode = Control.FOCUS_NONE
-	_pause_fs_btn.add_theme_font_override("font", _font)
-	_pause_fs_btn.add_theme_font_size_override("font_size", fsf)
-	_pause_fs_btn.add_theme_constant_override("h_separation", 16 if big else 8)
-	for cn in ["font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color", "font_focus_color"]:
-		_pause_fs_btn.add_theme_color_override(cn, Color(1.0, 0.90, 0.70))
-	_pause_fs_btn.toggled.connect(_menu_fullscreen)
+	var fh: float = (bh + 24.0) if big else (bh + 8.0)
+	# 自绘大开关（文字 + 滑动开关）：触屏 轨道 96×52、滑块 Ø44、字号 36 —— 一眼能看清开/关
+	_pause_fs_btn = SwitchBtn.new()
+	_pause_fs_btn.font = _font
+	_pause_fs_btn.label = "全屏显示"
+	_pause_fs_btn.fsize = fsf
+	_pause_fs_btn.track_w = 96.0 if big else 64.0
+	_pause_fs_btn.track_h = 52.0 if big else 34.0
+	_pause_fs_btn.position = Vector2(pad, y)
+	_pause_fs_btn.size = Vector2(bw, fh)
+	_pause_fs_btn.switched.connect(_menu_fullscreen)
 	_pause_panel.add_child(_pause_fs_btn)
 	y += fh + 6.0
 	_pause_note = _make_label(_pause_panel, 15 if big else 12, Color(0.64, 0.55, 0.42))
@@ -1119,7 +1119,7 @@ func toggle_pause() -> void:
 		if _pause_mute_btn != null:
 			_pause_mute_btn.text = "静音：%s" % ("开" if (audio != null and audio.muted) else "关")
 		if _pause_fs_btn != null:
-			_pause_fs_btn.set_pressed_no_signal(is_fullscreen())
+			_pause_fs_btn.set_on_no_signal(is_fullscreen())
 		if _pause_note != null:
 			if touch_mode:
 				_pause_note.text = "存档保存在本机（这台设备上）· 手机：左边摇杆走 · 右下 互动/跳 · 空白处拖动转镜头"
@@ -1280,20 +1280,30 @@ func _web_auto_fullscreen() -> void:
 	JavaScriptBridge.eval("""
 	(function(){
 		window.__pwAutoFs = true;
+		function lock(){
+			try {
+				if (screen.orientation && screen.orientation.lock) { screen.orientation.lock('landscape').catch(function(){}); }
+			} catch(e){}
+		}
 		function go(){
 			try {
 				var el = document.documentElement;
-				if (!document.fullscreenElement && el.requestFullscreen) { el.requestFullscreen().catch(function(){}); }
-				if (screen.orientation && screen.orientation.lock) {
-					try { screen.orientation.lock('landscape').catch(function(){}); } catch(e){}
-				}
+				if (document.fullscreenElement || document.webkitFullscreenElement) { lock(); return true; }
+				if (el.requestFullscreen) { el.requestFullscreen().then(lock).catch(function(){}); }
+				else if (el.webkitRequestFullscreen) { el.webkitRequestFullscreen(); lock(); }
 			} catch(e){}
+			return false;
 		}
-		go();
-		function once(){ go(); window.removeEventListener('pointerdown', once); window.removeEventListener('keydown', once); window.removeEventListener('touchend', once); }
-		window.addEventListener('pointerdown', once);
-		window.addEventListener('keydown', once);
-		window.addEventListener('touchend', once);
+		window.__pwGo = go;
+		go();   // 加载后先试一次（多数浏览器会拒绝，需要手势）
+		// 首次触摸 / 点击 / 按键（capture 阶段，抢在引擎 consume 之前）→ 进全屏 + 锁横屏；真进去了才撤监听
+		var evs = ['pointerdown', 'touchstart', 'touchend', 'pointerup', 'click', 'keydown'];
+		var opts = {capture: true, passive: true};
+		function cleanup(){ for (var i = 0; i < evs.length; i++) window.removeEventListener(evs[i], onGesture, opts); }
+		function onGesture(){ try { go(); } catch(e){} if (document.fullscreenElement || document.webkitFullscreenElement) cleanup(); }
+		for (var i = 0; i < evs.length; i++) window.addEventListener(evs[i], onGesture, opts);
+		document.addEventListener('fullscreenchange', function(){ if (document.fullscreenElement) { lock(); cleanup(); } });
+		document.addEventListener('webkitfullscreenchange', function(){ if (document.webkitFullscreenElement) { lock(); cleanup(); } });
 	})();
 	""")
 

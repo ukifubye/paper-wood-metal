@@ -77,8 +77,8 @@ cd build/web && python3 -m http.server 8765   # 打开 http://localhost:8765/ind
 - 入口：触屏右上「菜单」（三横线图标）· 键盘 **Esc**（提示面板开着时 Esc 先收面板）
 - **操作设置**（键鼠菜单里在「静音」下面）：12 个可改键的动作（上下左右 / 跳·滑翔 / 互动 / 切人 1·2·3 / 重开本关 / 提示面板 / 镜头模式）。点一下右边的键再按新键；**重键自动对调**；`Esc` 取消；「恢复默认」一键还原；改完自动存 `user://controls.cfg`（本机）。固定键：Q/E 转镜头 · Z/X 俯仰 · V 复位视角 · F1 键位表 · Esc 菜单 · M 静音
 - **保存游戏 / 载入游戏**：存 `user://save.json`（浏览器里就是这台设备的本机存储，不上传任何服务器）。内容 = 当前关卡 + 该关全部机关状态（插销/藤/门/抽屉/电池/插头/桌藤）+ 三只的位置 + 当前角色。载入 = 先重建本关，再把存档里进度「摆回去」（不播音效、不弹提示）
-- **设置 → 全屏显示**：勾选框（菜单最底一项，触屏字号 36 / 键鼠 22）。Web 用 `requestFullscreen/exitFullscreen`，桌面用 `DisplayServer.window_set_mode`
-- **进游戏自动全屏（横屏）**：`_web_auto_fullscreen()` 在 `_ready` 注入一段 JS——加载后先立刻试一次 `requestFullscreen()` + `screen.orientation.lock('landscape')`（浏览器一般会拦），并挂上**首次用户手势**（`pointerdown` / `keydown` / `touchend` 各一次）再进全屏。桌面端不受影响
+- **设置 → 全屏显示**：自绘大开关 `src/switch_btn.gd`（文字 + 滑动开关：触屏字号 36、轨道 96×52、滑块 Ø42，开着时滑块带对勾；键鼠 22 / 64×34）。Web 用 `requestFullscreen/exitFullscreen`，桌面用 `DisplayServer.window_set_mode`
+- **进游戏自动全屏（横屏）**：`_web_auto_fullscreen()` 在 `_ready` 注入 JS——加载后先试一次 `requestFullscreen()` + `screen.orientation.lock('landscape')`（浏览器要求手势，一般会拒绝）；随后在 **capture 阶段**监听 `pointerdown / touchstart / touchend / pointerup / click / keydown`，**玩家第一次触摸画面任何一点**就进全屏并锁横屏，直到真的进去了才撤监听（失败会在下一次触摸继续重试）。桌面端不受影响。iOS Safari 不支持非 video 元素的元素全屏，只能退化为普通页面（横屏遮罩照常工作）
 - **退出游戏**：桌面直接退出；Web 会尝试 `window.close()`（浏览器多数只允许脚本关自己开的页），关不掉就提示「可直接关标签页，记得先保存」
 - **重开本关 / 静音** 也在菜单里（手机上没 R / M 可按）
 
@@ -128,7 +128,7 @@ assets/fonts/CJK.ttf   嵌入字体子集（Web 必需，否则中文变豆腐�
 tests/test_m0.gd       第一关逻辑测试（78 项）
 tests/test_l2.gd       第二关逻辑测试（64 项）
 tests/test_touch.gd    手机触屏 UI 逻辑测试（51 项）
-tests/test_menu.gd     菜单 / 存档读写 / 全屏 / 提示面板排版 / 汉字字形 / 角色栏 / 提示牌 测试（53 项）
+tests/test_menu.gd     菜单 / 存档读写 / 全屏开关 / 提示面板排版 / 汉字字形 / 角色栏 / 提示牌 测试（56 项）
 tests/test_gestures.gd 触屏镜头手势 测试（23 项：单指转镜头 / 双指平移 / 双指捏合 / UI 区不误触）
 tests/test_keys.gd     操作设置（自定义按键）+ 左下键帽提示条 测试（36 项）
 tests/capture_touch.gd 触屏 UI 截图（1000×460 横屏 + 竖屏遮罩）

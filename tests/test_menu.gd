@@ -47,7 +47,7 @@ func _run() -> void:
 			names.append(String((ch as Button).text))
 	print("  菜单按钮: ", names)
 	_ok(names.has("继续游戏") and names.has("保存游戏") and names.has("载入游戏") and names.has("重开本关") and names.has("退出游戏") and names.has("静音：关"), "菜单里有：继续/保存/载入/重开本关/退出/静音")
-	_ok(panel.get_node_or_null("") == null and main._pause_fs_btn != null and (main._pause_fs_btn as CheckButton).text == "全屏显示", "设置里有「全屏显示」勾选项（CheckButton）")
+	_ok(panel.get_node_or_null("") == null and main._pause_fs_btn != null and String(main._pause_fs_btn.label) == "全屏显示", "设置里有「全屏显示」开关（自绘 SwitchBtn）")
 
 	# Esc 打开 / 关闭菜单（键盘玩家）
 	var esc := InputEventKey.new()
@@ -119,7 +119,7 @@ func _run() -> void:
 	# ---------- 全屏勾选（无头环境只验不崩 + 是布尔）----------
 	main.toggle_pause()
 	await _frames(3)
-	var fs0: bool = main._pause_fs_btn.button_pressed
+	var fs0: bool = main._pause_fs_btn.on
 	_ok(fs0 == main.is_fullscreen(), "打开菜单时「全屏显示」勾选状态与当前一致（%s）" % str(fs0))
 	main._menu_fullscreen(true)
 	await _frames(2)
@@ -262,8 +262,8 @@ func _run() -> void:
 	main.set_touch_mode(true)
 	await _frames(4)
 	var p2: Panel = main._pause_panel
-	var fbtn: CheckButton = main._pause_fs_btn
-	var tfsz: int = fbtn.get_theme_font_size("font_size")
+	var fbtn = main._pause_fs_btn
+	var tfsz: int = int(fbtn.fsize)
 	_ok(tfsz >= 34, "触屏菜单：「全屏显示」字号 ≥ 34（现在 %d；按 844 宽的手机折算约 %d px）" % [tfsz, int(round(float(tfsz) * 844.0 / 1280.0))])
 	var lower: float = -1.0
 	for ch in p2.get_children():
@@ -277,7 +277,20 @@ func _run() -> void:
 	_ok(main._toast_lbl.get_theme_font_size("font_size") == 30, "触屏提示牌字号 30（%d）" % main._toast_lbl.get_theme_font_size("font_size"))
 	main.set_touch_mode(false)
 	await _frames(4)
-	_ok(main._pause_fs_btn.get_theme_font_size("font_size") >= 22, "键鼠菜单：「全屏显示」字号 ≥ 22（%d）" % main._pause_fs_btn.get_theme_font_size("font_size"))
+	_ok(int(main._pause_fs_btn.fsize) >= 22, "键鼠菜单：「全屏显示」字号 ≥ 22（%d）" % int(main._pause_fs_btn.fsize))
+	# 触屏开关的轨道/滑块尺寸（手机缩放后也要看清）
+	main.set_touch_mode(true)
+	await _frames(4)
+	_ok(main._pause_fs_btn.track_w >= 90.0 and main._pause_fs_btn.track_h >= 48.0, "触屏开关：轨道 %.0f×%.0f、滑块直径 %.0f（画布像素，手机上×0.66 后仍有 %.0f×%.0f）" % [main._pause_fs_btn.track_w, main._pause_fs_btn.track_h, main._pause_fs_btn.track_h - 10.0, main._pause_fs_btn.track_w * 0.66, main._pause_fs_btn.track_h * 0.66])
+	_ok(main._pause_fs_btn.size.x >= main._pause_fs_btn.track_w + 40.0, "开关占满整行宽度（轨道和文字不重叠）")
+	# 点一下开关 → 状态翻转并回调
+	var sw_before: bool = main._pause_fs_btn.on
+	main._pause_fs_btn._pressed()
+	await _frames(2)
+	_ok(main._pause_fs_btn.on != sw_before, "点开关 → 开/关翻转")
+	main._pause_fs_btn.set_on_no_signal(sw_before)
+	main.set_touch_mode(false)
+	await _frames(4)
 
 	print("Total: %d, Failures: %d" % [checks, failures])
 	quit(0 if failures == 0 else 1)
