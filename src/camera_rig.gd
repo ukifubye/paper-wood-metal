@@ -232,12 +232,23 @@ func toggle_mode() -> int:
 			_saved = {}
 	return mode
 
-# ---------- 触屏 ----------
+# ---------- 触屏：单指转镜头 / 双指平移 / 双指捏合缩放 ----------
+## 由 main 注入：某个屏幕点是否落在 UI 控件上（摇杆、角色块、互动/跳/工具按钮…）。
+## 落在 UI 上起的触摸不算镜头手势（否则点「跳」的时候拖一下就会转镜头）。
+var ui_block: Callable = Callable()
+var _blocked_touches := {}          # 这些 index 是 UI 的手指，镜头不碰
+var _one_prev := Vector2.ZERO       # 单指上一次位置
+
+func _ui_blocks(pos: Vector2) -> bool:
+	if not ui_block.is_valid():
+		return false
+	return bool(ui_block.call(pos))
+
 func _touch_distance() -> float:
 	var pts := _touch_points.values()
 	if pts.size() < 2:
 		return 0.0
-	return (pts[0] as Vector2).distance_to(pts[1] as Vector2)
+	return (pts[0] as Vector2).distance_to(pts[1])
 
 func _touch_mid() -> Vector2:
 	var pts := _touch_points.values()
@@ -245,38 +256,66 @@ func _touch_mid() -> Vector2:
 		return Vector2.ZERO
 	return ((pts[0] as Vector2) + (pts[1] as Vector2)) * 0.5
 
-func _handle_screen_touch(event: InputEventScreenTouch) -> void:
-	if event.pressed:
-		_touch_points[event.index] = event.position
-	else:
-		_touch_points.erase(event.index)
-	_two_finger_active = _touch_points.size() >= 2
-	if _two_finger_active:
-		_two_finger_dist = _touch_distance()
-		_two_finger_mid_prev = _touch_mid()
+func _two_init() -> void:
+	_two_finger_dist = _touch_distance()
+	_two_finger_mid_prev = _touch_mid()
 
+func _handle_screen_touch(event: InputEventScreenTouch) -> void:
+	_left_dragging = false            # 触屏期间丢掉「模拟鼠标左键」的拖动状态
+	_drag_btn = MOUSE_BUTTON_NONE
+	if event.pressed:
+		if _ui_blocks(event.position):
+			_blocked_touches[event.index] = true
+			return
+		_blocked_touches.erase(event.index)
+		_touch_points[event.index] = event.position
+		_one_prev = event.position
+		if _touch_points.size() >= 2:
+			_two_finger_active = true
+			_two_init()
+	else:
+		_blocked_touches.erase(event.index)
+		_touch_points.erase(event.index)
+		if _touch_points.size() < 2:
+			_two_finger_active = false
+		if _touch_points.size() == 1:
+			_one_prev = _touch_points.values()[0]
+
+## 返回 true = 被镜头手势吃掉（调用方 set_input_as_handled）
 func _handle_screen_drag(event: InputEventScreenDrag) -> bool:
-	if not _two_finger_active:
-		return false                    # 单指拖动交给模拟鼠标（左键拖动旋转）
+	if _blocked_touches.has(event.index):
+		return false
 	if not _touch_points.has(event.index):
 		return false
 	_touch_points[event.index] = event.position
-	if _touch_points.size() < 2:
+	var n: int = _touch_points.size()
+	if n == 1:
+		# 单指划动 = 转镜头：左右 → 绕圈，上下 → 抬/压俯仰
+		var d: Vector2 = event.position - _one_prev
+		_one_prev = event.position
+		if d.length() > 0.0:
+			rotate_drag(d.x, d.y)
 		return true
-	# 捏合缩放：双指远离(factor>1)=拉近
+	# 双指：两指中点 = 平移（像拖地图）；两指间距 = 捏合缩放（远离拉近、靠拢拉远）
+	if not _two_finger_active:
+		_two_finger_active = true
+		_two_init()
+		return true
 	var new_dist := _touch_distance()
-	if _two_finger_dist > 0.0 and new_dist > 0.0:
+	if _two_finger_dist > 1.0 and new_dist > 1.0:
 		var factor: float = new_dist / _two_finger_dist
-		if absf(factor - 1.0) > 0.002:
+		if absf(factor - 1.0) > 0.0015:
 			zoom(1.0 / factor)
 	_two_finger_dist = new_dist
-	# 双指拖动平移（两指中点位移）
 	var mid := _touch_mid()
-	var mid_delta := mid - _two_finger_mid_prev
-	if mid_delta.length() > 0.5:
+	var mid_delta: Vector2 = mid - _two_finger_mid_prev
+	if mid_delta.length() > 0.01:
 		pan_drag(mid_delta)
 	_two_finger_mid_prev = mid
 	return true
+
+func _touch_busy() -> bool:
+	return _two_finger_active or not _touch_points.is_empty()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
@@ -297,8 +336,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		zoom_by_pan((event as InputEventPanGesture).delta.y)
 		return
 	if event is InputEventMouseButton:
-		if _two_finger_active:
-			return
+		if _touch_busy():
+			return                # 触屏手势自己在处理，别让模拟鼠标的按下/拖动重复转镜头
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			if mb.pressed:
@@ -312,7 +351,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_left_drag_moved = 0.0
 			return
 	if event is InputEventMouseMotion:
-		if _two_finger_active:
+		if _touch_busy():
 			return
 		var mm := event as InputEventMouseMotion
 		if _left_dragging:

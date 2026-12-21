@@ -22,6 +22,7 @@ var _ui: Control
 var _rotate: Control
 
 var _chips: Dictionary = {}
+var _tools: Control
 var _chip_active := 0
 
 var _stick_zone: Control
@@ -374,6 +375,7 @@ func _build() -> void:
 	tools.add_theme_constant_override("separation", 6)
 	tools.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ui.add_child(tools)
+	_tools = tools
 	_cam_btn = _tool_btn("cam", "全局", _on_cam)
 	tools.add_child(_cam_btn)
 	tools.add_child(_tool_btn("reset", "复位", _on_reset))
@@ -527,6 +529,32 @@ func _process(_dt: float) -> void:
 		_cam_mode_shown = m
 		(_cam_btn as ToolBtn).set_label("跟随" if m == 1 else "全局")
 
+## 这个屏幕点是不是落在触屏 UI 控件上？（摇杆 / 角色块 / 互动·跳 / 右上工具键 / 面板）
+## 镜头手势（单指转镜头、双指平移缩放）只从「没被 UI 占的区域」起手，免得点按钮时顺手转镜头。
+func ui_owns(pos: Vector2) -> bool:
+	if not _enabled or not visible:
+		return false
+	if _rotate.visible:
+		return true
+	if main != null and (main.pause_open or main.tips_open or main.won):
+		return true
+	if not _ui.visible:
+		return false
+	for key in _chips:
+		var c: Control = _chips[key]
+		if c.visible and c.get_global_rect().has_point(pos):
+			return true
+	if _tools != null:
+		for ch in _tools.get_children():
+			if ch is Control and (ch as Control).visible and (ch as Control).get_global_rect().has_point(pos):
+				return true
+	for b in [_act_btn, _jump_btn]:
+		if b != null and b.visible and (b as Control).get_global_rect().has_point(pos):
+			return true
+	if _stick_zone != null and _stick_zone.visible and _stick_zone.get_global_rect().has_point(pos):
+		return true
+	return false
+
 func _set_act(ready: bool) -> void:
 	if ready == _act_ready:
 		return
@@ -547,14 +575,17 @@ func _on_stick(v: Vector2) -> void:
 	InputState.move = v
 
 func _on_chip(k: int) -> void:
+	InputState.poke()
 	if main != null:
 		main.set_active(k)
 
 func _on_act() -> void:
+	InputState.poke()
 	if main != null:
 		main.try_interact()
 
 func _on_jump_down() -> void:
+	InputState.poke()
 	InputState.jump_held = true
 
 func _on_jump_up() -> void:

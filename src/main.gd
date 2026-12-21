@@ -116,6 +116,13 @@ var _latch_warned: bool = false
 var _light_cd: float = 0.0
 var _light_prev: Dictionary = {1: false, 2: false}
 var _toast_left: float = 0.0
+var _toast_show: bool = false
+var _toast_hold: float = 0.0
+var _toast_fade: float = 0.0
+var _toast_bg: Panel
+var _toast_prev_move: bool = false
+var _toast_raw: String = ""
+var _toast_poke_seen: int = 0
 var _lvl: Node3D
 var _shock_cd: Dictionary = {1: 0.0, 2: 0.0, 3: 0.0}
 var _wind_prev: Dictionary = {2: false, 3: false}
@@ -137,6 +144,8 @@ var _win_sub: Label
 var _role_bar: RoleBar
 var _hud_help: Label
 var _toast_lbl: Label
+const TOAST_FADE := 0.28
+const TOAST_ACTION_KEYS := [KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_SPACE, KEY_F, KEY_1, KEY_2, KEY_3, KEY_R]
 var _tip_btn: Button
 var _tip_panel: Panel
 var _tip_text: Label
@@ -148,6 +157,8 @@ var _pause_panel: Panel
 var _pause_mute_btn: Button
 var _pause_fs_btn: CheckButton
 var _pause_note: Label
+var _pause_layer: CanvasLayer
+var _pause_touch_built: bool = false
 var _win_bg: ColorRect
 var _touch: CanvasLayer
 var _win_layer: CanvasLayer
@@ -171,7 +182,10 @@ func _ready() -> void:
 	_touch.name = "TouchHud"
 	_touch.main = self
 	add_child(_touch)
+	if cam_rig != null:
+		cam_rig.ui_block = Callable(_touch, "ui_owns")     # 单指转镜头/双指平移缩放 只从「非 UI 区域」起手
 	get_viewport().size_changed.connect(_layout_hud)
+	_web_auto_fullscreen()
 	goto_level(1)
 
 # ---------- 关卡切换 ----------
@@ -190,9 +204,16 @@ func _reset_level_state() -> void:
 	gate_propped = false
 	last_toast = ""
 	_toast_left = 0.0
+	_toast_show = false
+	_toast_fade = 0.0
+	_toast_hold = 0.0
 	if _toast_lbl != null:
 		_toast_lbl.text = ""
 		_toast_lbl.modulate.a = 1.0
+		_toast_lbl.visible = false
+	if _toast_bg != null:
+		_toast_bg.visible = false
+		_toast_bg.modulate.a = 1.0
 	_rattle_cd = 0.0
 	_latch_warned = false
 	_light_cd = 0.0
@@ -380,47 +401,117 @@ func _build_room() -> void:
 	_add_box(_lvl, Vector3(0, 2.0, 6.25), Vector3(18.5, 4.0, 0.5), Color(0.5, 0.5, 0.5), true, "BoundF", false)
 
 # ---------- 玩具箱 ----------
+func _glass_mat(alpha: float = 0.20, tint: Color = Color(0.74, 0.91, 0.96)) -> StandardMaterial3D:
+	## 玻璃：低粗糙度 + 高光 + 边缘亮（rim）。半透明，能看进箱子里
+	var gm := StandardMaterial3D.new()
+	gm.albedo_color = Color(tint.r, tint.g, tint.b, alpha)
+	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	gm.roughness = 0.06
+	gm.metallic = 0.0
+	gm.metallic_specular = 0.9
+	gm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	gm.rim_enabled = true
+	gm.rim = 0.55
+	gm.rim_tint = 0.35
+	return gm
+
+func _plastic_mat(col: Color) -> StandardMaterial3D:
+	## 塑料：偏亮的光泽 + 一点点边缘光（跟纸板/木头的哑光区别开）
+	var pm := StandardMaterial3D.new()
+	pm.albedo_color = col
+	pm.roughness = 0.26
+	pm.metallic = 0.0
+	pm.metallic_specular = 0.85
+	pm.rim_enabled = true
+	pm.rim = 0.25
+	pm.rim_tint = 0.45
+	return pm
+
+func _set_mesh_mat(holder: Node3D, mat: Material) -> Node3D:
+	for ch in holder.get_children():
+		if ch is MeshInstance3D:
+			(ch as MeshInstance3D).material_override = mat
+	return holder
+
+func _add_glass(parent: Node, pos: Vector3, size: Vector3, nm: String, alpha: float = 0.18) -> Node3D:
+	var h := _add_box(parent, pos, size, Color(0.78, 0.93, 0.97), false, nm, true, 0.0, alpha)
+	_set_mesh_mat(h, _glass_mat(alpha))
+	return h
+
+func _add_plastic(parent: Node, pos: Vector3, size: Vector3, col: Color, nm: String, collide: bool = false) -> Node3D:
+	var h := _add_box(parent, pos, size, col, collide, nm)
+	_set_mesh_mat(h, _plastic_mat(col))
+	return h
+
 func _build_toybox() -> void:
 	var card := Color(0.80, 0.60, 0.35)
-	var lid_col := Color(0.87, 0.69, 0.42)
-	# 箱底（顶面 y=0.3）
+	var frame_col := Color(0.93, 0.95, 0.97)
+	# 箱底：纸板（顶面 y=0.3）
 	_add_box(_lvl, Vector3(-3.0, 0.15, -0.5), Vector3(4.0, 0.3, 4.0), Color(1, 1, 1), true, "BoxFloor", true, 0.0, 1.0, "tex_cardboard", Vector2(1.6, 0.9))
-	# 四面墙 = 微缩景剖面（diorama cutaway）：可见的是矮唇（0.36 高）+ 四角细立柱撑住箱盖，
-	# 碰撞仍是 2.2 高的隐形墙 → 镜头转 90°/180°/-90° 后也能看清箱内（可旋转视角的前提）
-	var lip_h := 0.36
+	# 四面墙 = 透明玻璃（整面都看得见，但还挡人：碰撞体照旧 2.2 高）
 	_add_box(_lvl, Vector3(-3.0, 1.4, -2.625), Vector3(4.5, WALL_H, 0.25), card, true, "WallBackCollider", false)
-	_add_box(_lvl, Vector3(-3.0, 0.48, -2.625), Vector3(4.5, lip_h, 0.25), card, false, "WallBackLip", true, 0.0, 1.0, "tex_cardboard", Vector2(2.0, 0.6))
+	_add_glass(_lvl, Vector3(-3.0, 1.4, -2.625), Vector3(4.5, WALL_H, 0.25), "WallBackGlass", 0.16)
 	_add_box(_lvl, Vector3(-5.125, 1.4, -0.5), Vector3(0.25, WALL_H, 4.5), card, true, "WallLeftCollider", false)
-	_add_box(_lvl, Vector3(-5.125, 0.48, -0.5), Vector3(0.25, lip_h, 4.5), card, false, "WallLeftLip", true, 0.0, 1.0, "tex_cardboard", Vector2(2.0, 0.6))
+	_add_glass(_lvl, Vector3(-5.125, 1.4, -0.5), Vector3(0.25, WALL_H, 4.5), "WallLeftGlass", 0.16)
 	# 右墙分两段，中间留给“右侧小门”（z -1.2 .. 0.2）
 	_add_box(_lvl, Vector3(-0.875, 1.4, -1.9125), Vector3(0.25, WALL_H, 1.425), card, true, "WallRightBackCollider", false)
-	_add_box(_lvl, Vector3(-0.875, 0.48, -1.9125), Vector3(0.25, lip_h, 1.425), card, false, "WallRightBackLip", true, 0.0, 1.0, "tex_cardboard", Vector2(2.0, 0.6))
+	_add_glass(_lvl, Vector3(-0.875, 1.4, -1.9125), Vector3(0.25, WALL_H, 1.425), "WallRightBackGlass", 0.16)
 	_add_box(_lvl, Vector3(-0.875, 1.4, 0.9125), Vector3(0.25, WALL_H, 1.425), card, true, "WallRightFrontCollider", false)
-	_add_box(_lvl, Vector3(-0.875, 0.48, 0.9125), Vector3(0.25, lip_h, 1.425), card, false, "WallRightFrontLip", true, 0.0, 1.0, "tex_cardboard", Vector2(2.0, 0.6))
+	_add_glass(_lvl, Vector3(-0.875, 1.4, 0.9125), Vector3(0.25, WALL_H, 1.425), "WallRightFrontGlass", 0.16)
 	_add_box(_lvl, Vector3(-3.0, 1.4, 1.625), Vector3(4.5, WALL_H, 0.25), card, true, "WallFrontCollider", false)
-	_add_box(_lvl, Vector3(-3.0, 0.48, 1.625), Vector3(4.5, lip_h, 0.25), card, false, "WallFrontLip", true, 0.0, 1.0, "tex_cardboard", Vector2(2.0, 0.6))
-	# 四角细立柱（撑住箱盖的“展示盒框架”，不参与碰撞）
+	_add_glass(_lvl, Vector3(-3.0, 1.4, 1.625), Vector3(4.5, WALL_H, 0.25), "WallFrontGlass", 0.16)
+	# 门顶上那一截也补上玻璃（门板 2.2 高，墙 2.5 高）
+	_add_glass(_lvl, Vector3(-0.875, 2.35, -0.5), Vector3(0.25, 0.30, 1.42), "WallRightLintelGlass", 0.16)
+	# 四角细立柱：白色塑料框（玻璃展示盒的框）
 	for cn in [Vector2(-4.97, -2.47), Vector2(-1.03, -2.47), Vector2(-4.97, 1.47), Vector2(-1.03, 1.47)]:
-		_add_box(_lvl, Vector3(cn.x, 1.46, cn.y), Vector3(0.1, 2.32, 0.1), card.darkened(0.12), false, "BoxPost")
-	# 箱盖：盖住 x -5.8 .. -1.6，右边留 0.6 宽的缝（x -1.6 .. -1.0）
-	# 半透明（alpha 0.32），让俯视镜头能看见箱内三只（灰盒可读性）
-	_add_box(_lvl, Vector3(-3.7, 2.61, -0.5), Vector3(4.2, 0.22, 4.2), lid_col, true, "Lid", true, 0.0, 0.32)
+		_add_plastic(_lvl, Vector3(cn.x, 1.46, cn.y), Vector3(0.1, 2.32, 0.1), frame_col, "BoxPost")
+		_add_plastic(_lvl, Vector3(cn.x, 0.33, cn.y), Vector3(0.16, 0.06, 0.16), Color(0.80, 0.84, 0.88), "BoxPostFoot")
+	# 箱盖：整块透明玻璃盖（俯视镜头照样看得见箱内三只）
+	var lid := _add_box(_lvl, Vector3(-3.0, 2.62, -0.5), Vector3(4.5, 0.22, 4.5), Color(0.80, 0.94, 0.98), true, "Lid", true, 0.0, 0.14)
+	_set_mesh_mat(lid, _glass_mat(0.14, Color(0.80, 0.94, 0.98)))
+	# 盖子四周一圈白塑料包边（让玻璃盖「有边框」，更像盒盖）
+	for ln in [[Vector3(-3.0, 2.62, -2.70), Vector3(4.56, 0.10, 0.08)], [Vector3(-3.0, 2.62, 1.70), Vector3(4.56, 0.10, 0.08)], [Vector3(-5.26, 2.62, -0.5), Vector3(0.08, 0.10, 4.40)], [Vector3(-0.74, 2.62, -0.5), Vector3(0.08, 0.10, 4.40)]]:
+		_add_plastic(_lvl, ln[0], ln[1], frame_col, "LidRim")
 
-	# 右侧小门（铰链在底边）：一开始关着，金属人踩压力板后向外翻下变成斜坡（绕 Z 轴）
+	# 右侧小门（塑料，铰链在底边）：一开始关着，金属人踩压力板后向外翻下变成斜坡（绕 Z 轴）
+	var door_col := Color(0.22, 0.56, 0.86)
 	_hinge = Node3D.new()
 	_hinge.name = "GateHinge"
 	_hinge.position = Vector3(-0.88, 0.2, -0.5)
 	_lvl.add_child(_hinge)
 	# 门板底边在 y=0.56（比箱底 0.30 高 0.26）→ 底下一道「门缝」，只有纸人能趴下钻过去
-	_add_box(_hinge, Vector3(0, 1.28, 0), Vector3(0.22, 1.84, 1.4), Color(1, 1, 1), true, "GatePanel", true, 0.0, 1.0, "tex_wood_floor", Vector2(0.5, 1.0))
-	_add_box(_hinge, Vector3(0.13, 1.28, 0.45), Vector3(0.08, 0.16, 0.16), Color(0.35, 0.25, 0.14), false, "GateKnob")
-	# 门轴（一根横着的木棍，看得见「轴」藤才能缠）
-	_add_box(_hinge, Vector3(0, 0.02, 0), Vector3(0.07, 0.07, 1.42), Color(0.32, 0.23, 0.12), false, "GateHingeRod")
-	# 门外侧的插销：木栓从门板外表面横着插进门框边的木托里（带一截红线头）
-	_latch = _add_box(_hinge, Vector3(0.18, 0.52, 0.22), Vector3(0.07, 0.12, 0.36), Color(0.45, 0.32, 0.18), false, "LatchBolt")
+	_add_plastic(_hinge, Vector3(0, 1.28, 0), Vector3(0.22, 1.84, 1.4), door_col, "GatePanel", true)
+	# 门板凸起的一圈「塑料筋」+ 把手（亮黄塑料球）
+	_add_plastic(_hinge, Vector3(0.115, 1.30, 0.0), Vector3(0.05, 1.52, 1.12), Color(0.30, 0.64, 0.92), "GatePanelInset")
+	_add_plastic(_hinge, Vector3(0.15, 1.28, 0.44), Vector3(0.10, 0.18, 0.18), Color(0.99, 0.82, 0.25), "GateKnob")
+	# 门轴（灰色塑料棍，看得见「轴」藤才能缠）
+	_add_plastic(_hinge, Vector3(0, 0.02, 0), Vector3(0.08, 0.08, 1.44), Color(0.58, 0.61, 0.66), "GateHingeRod")
+
+	# —— 门外侧的大插销（塑料，一眼能看出「被卡住」）——
+	# 奶白粗栓，横着穿过门框上的深灰卡座（上下两颚），栓上挂一把金黄大挂锁，栓尾一个红塑料拉头
+	var bar_col := Color(0.97, 0.93, 0.80)
+	_latch = _add_plastic(_hinge, Vector3(0.17, 0.78, 0.12), Vector3(0.11, 0.19, 0.80), bar_col, "LatchBolt")
 	_latch_home = _latch.position
-	_add_box(_latch, Vector3(0, 0, -0.21), Vector3(0.085, 0.135, 0.07), Color(0.86, 0.26, 0.2), false, "LatchTip")
-	_add_box(_lvl, Vector3(-0.70, 0.72, 0.30), Vector3(0.13, 0.22, 0.14), Color(0.50, 0.36, 0.2), false, "LatchChock")
+	_add_plastic(_latch, Vector3(0, 0, 0.46), Vector3(0.19, 0.27, 0.16), Color(0.92, 0.26, 0.18), "LatchTip")
+	# 挂锁：锁体 + 锁孔 + 锁梁（Torus 绕 Z 转 90° → 在门面里成拱形，正好套住栓）
+	_add_plastic(_latch, Vector3(0.13, -0.36, 0.0), Vector3(0.14, 0.40, 0.36), Color(0.98, 0.78, 0.22), "PadlockBody")
+	_add_plastic(_latch, Vector3(0.205, -0.36, 0.0), Vector3(0.02, 0.12, 0.07), Color(0.20, 0.14, 0.08), "PadlockKeyhole")
+	var sh := MeshInstance3D.new()
+	sh.name = "PadlockShackle"
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.125
+	tm.outer_radius = 0.175
+	tm.rings = 16
+	tm.ring_segments = 6
+	sh.mesh = tm
+	sh.position = Vector3(0.16, -0.16, 0.0)
+	sh.rotation_degrees = Vector3(0, 0, 90)
+	sh.material_override = _mat(Color(0.78, 0.80, 0.85), 0.3, 0.6)
+	_latch.add_child(sh)
+	# 门框上的卡座（深灰塑料）：上下两颚 + 底板，夹住栓头
+	_add_plastic(_lvl, Vector3(-0.71, 1.10, -0.66), Vector3(0.22, 0.06, 0.16), Color(0.27, 0.30, 0.34), "LatchJawTop")
+	_add_plastic(_lvl, Vector3(-0.71, 0.86, -0.66), Vector3(0.22, 0.06, 0.16), Color(0.27, 0.30, 0.34), "LatchJawBot")
+	_add_plastic(_lvl, Vector3(-0.71, 0.98, -0.75), Vector3(0.22, 0.30, 0.05), Color(0.27, 0.30, 0.34), "LatchJawBack")
 
 	# 箱内补光：俯视镜头下让箱里三只看得清（不然阴影里全糊成一片棕）
 	var box_light := OmniLight3D.new()
@@ -490,8 +581,10 @@ func _build_props() -> void:
 	_plate = _add_box(_lvl, Vector3(PLATE_POS.x, 0.345, PLATE_POS.z), Vector3(0.9, 0.05, 0.9), Color(0.95, 0.78, 0.3), false, "Plate")
 	_plate_home = _plate.position
 	# 插销拔掉后掉在门外地上的样子（初始隐藏）
-	_latch_fallen = _add_box(_lvl, Vector3(-0.52, 0.055, -0.62), Vector3(0.07, 0.11, 0.34), Color(0.45, 0.32, 0.18), false, "LatchFallen")
+	_latch_fallen = _add_plastic(_lvl, Vector3(-0.50, 0.125, -0.66), Vector3(0.11, 0.19, 0.80), Color(0.97, 0.93, 0.80), "LatchFallen")
 	_latch_fallen.rotation_degrees = Vector3(0, 22, 0)
+	_add_plastic(_latch_fallen, Vector3(0, 0, 0.46), Vector3(0.19, 0.27, 0.16), Color(0.92, 0.26, 0.18), "LatchFallenTip")
+	_add_plastic(_latch_fallen, Vector3(0.10, -0.02, 0.0), Vector3(0.13, 0.36, 0.36), Color(0.98, 0.78, 0.22), "LatchFallenLock")
 	_latch_fallen.visible = false
 	_add_box(_lvl, Vector3(5.0, 0.015, 1.6), Vector3(3.2, 0.03, 2.6), Color(0.95, 0.62, 0.4), false, "ExitRug")
 	# 出口标记：一根小旗杆 + 旗面
@@ -744,10 +837,24 @@ func _build_hud() -> void:
 	_hud_help.text = HELP_COMPACT
 
 	# 底部反馈行：只报「刚才发生了什么」，不报「你该做什么」（几秒后自己淡出）
-	_toast_lbl = _make_label(layer, 24)
+	# 提示条：底部居中的一块「纸色圆角牌」（深棕字、橙边、投影）；一直留到玩家做下一个动作为止
+	_toast_bg = Panel.new()
+	_toast_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tsb := _btn_style(Color(0.985, 0.935, 0.815, 0.975), Color(0.93, 0.45, 0.22), 20)
+	tsb.set_border_width_all(3)
+	tsb.shadow_color = Color(0.05, 0.03, 0.01, 0.38)
+	tsb.shadow_size = 10
+	tsb.content_margin_left = 0
+	tsb.content_margin_right = 0
+	_toast_bg.add_theme_stylebox_override("panel", tsb)
+	_toast_bg.visible = false
+	layer.add_child(_toast_bg)
+	_toast_lbl = _make_label(layer, 26, Color(0.20, 0.13, 0.07))
 	_toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_toast_lbl.position = Vector2(190, 634)
-	_toast_lbl.size = Vector2(900, 44)
+	_toast_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_toast_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_toast_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_toast_lbl.visible = false
 
 	# 右下角「提示」按钮 + 提示面板（按 H 或点按钮才展开）
 	_tip_btn = _make_button(layer, "提示  H", 18, Vector2(1140, 648), Vector2(118, 46), toggle_tips)
@@ -797,41 +904,59 @@ func _build_hud() -> void:
 
 # ---------- ☰ 菜单（触屏与键盘共用：Esc 打开）：保存 / 载入 / 全屏显示 / 重开本关 / 退出 ----------
 func _build_pause_panel(layer: CanvasLayer) -> void:
+	_pause_layer = layer
+	_pause_touch_built = touch_mode
+	if _pause_panel != null:
+		_pause_panel.queue_free()
+		_pause_panel = null
+	var big: bool = touch_mode
+	var w: float = 620.0 if big else 460.0
+	var fs: int = 26 if big else 18
+	var bh: float = 66.0 if big else 50.0
+	var gap: float = 10.0 if big else 8.0
+	var pad: float = 30.0 if big else 24.0
+	var bw: float = w - pad * 2.0
 	_pause_panel = Panel.new()
-	_pause_panel.size = Vector2(460, 542)
-	_pause_panel.add_theme_stylebox_override("panel", _btn_style(Color(0.17, 0.12, 0.07, 0.96), Color(0.80, 0.63, 0.38), 16))
-	_pause_panel.visible = false
+	_pause_panel.add_theme_stylebox_override("panel", _btn_style(Color(0.17, 0.12, 0.07, 0.96), Color(0.80, 0.63, 0.38), 18))
+	_pause_panel.visible = pause_open
 	layer.add_child(_pause_panel)
-	var t := _make_label(_pause_panel, 22, Color(0.95, 0.84, 0.62))
+	var t := _make_label(_pause_panel, 30 if big else 22, Color(0.95, 0.84, 0.62))
 	t.text = "菜单"
-	t.position = Vector2(24, 14)
-	_make_button(_pause_panel, "继续游戏", 18, Vector2(24, 56), Vector2(412, 50), toggle_pause)
-	_make_button(_pause_panel, "保存游戏", 18, Vector2(24, 114), Vector2(412, 50), _menu_save)
-	_make_button(_pause_panel, "载入游戏", 18, Vector2(24, 172), Vector2(412, 50), _menu_load)
-	var st := _make_label(_pause_panel, 14, Color(0.66, 0.56, 0.42))
-	st.text = "设置"
-	st.position = Vector2(26, 236)
+	t.position = Vector2(pad, 14.0)
+	var y: float = (50.0 if big else 40.0) + 10.0
+	_make_button(_pause_panel, "继续游戏", fs, Vector2(pad, y), Vector2(bw, bh), toggle_pause)
+	y += bh + gap
+	_make_button(_pause_panel, "保存游戏", fs, Vector2(pad, y), Vector2(bw, bh), _menu_save)
+	y += bh + gap
+	_make_button(_pause_panel, "载入游戏", fs, Vector2(pad, y), Vector2(bw, bh), _menu_load)
+	y += bh + gap
+	_make_button(_pause_panel, "重开本关", fs, Vector2(pad, y), Vector2(bw, bh), _pause_reset)
+	y += bh + gap
+	_make_button(_pause_panel, "退出游戏", fs, Vector2(pad, y), Vector2(bw, bh), _menu_quit)
+	y += bh + gap
+	_pause_mute_btn = _make_button(_pause_panel, "静音：关", fs, Vector2(pad, y), Vector2(bw, bh), _pause_mute)
+	y += bh + gap * 2.2
+	# ---- 全屏显示：菜单最底下，字号最大（手机上不放大也能一眼看到）----
+	var fsf: int = 36 if big else 22
+	var fh: float = (bh + 18.0) if big else (bh + 4.0)
 	_pause_fs_btn = CheckButton.new()
 	_pause_fs_btn.text = "全屏显示"
-	_pause_fs_btn.position = Vector2(18, 258)
-	_pause_fs_btn.size = Vector2(300, 44)
+	_pause_fs_btn.position = Vector2(pad - 10.0, y)
+	_pause_fs_btn.size = Vector2(bw + 20.0, fh)
 	_pause_fs_btn.focus_mode = Control.FOCUS_NONE
 	_pause_fs_btn.add_theme_font_override("font", _font)
-	_pause_fs_btn.add_theme_font_size_override("font_size", 17)
-	_pause_fs_btn.add_theme_color_override("font_color", Color(0.96, 0.89, 0.76))
-	_pause_fs_btn.add_theme_color_override("font_pressed_color", Color(1.0, 0.93, 0.78))
-	_pause_fs_btn.add_theme_color_override("font_hover_color", Color(1.0, 0.95, 0.85))
-	_pause_fs_btn.add_theme_color_override("font_hover_pressed_color", Color(1.0, 0.95, 0.85))
-	_pause_fs_btn.add_theme_color_override("font_focus_color", Color(0.96, 0.89, 0.76))
+	_pause_fs_btn.add_theme_font_size_override("font_size", fsf)
+	_pause_fs_btn.add_theme_constant_override("h_separation", 16 if big else 8)
+	for cn in ["font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color", "font_focus_color"]:
+		_pause_fs_btn.add_theme_color_override(cn, Color(1.0, 0.90, 0.70))
 	_pause_fs_btn.toggled.connect(_menu_fullscreen)
 	_pause_panel.add_child(_pause_fs_btn)
-	_make_button(_pause_panel, "重开本关", 18, Vector2(24, 316), Vector2(412, 50), _pause_reset)
-	_make_button(_pause_panel, "退出游戏", 18, Vector2(24, 374), Vector2(412, 50), _menu_quit)
-	_pause_mute_btn = _make_button(_pause_panel, "静音：关", 18, Vector2(24, 432), Vector2(412, 50), _pause_mute)
-	_pause_note = _make_label(_pause_panel, 12, Color(0.62, 0.53, 0.40))
+	y += fh + 6.0
+	_pause_note = _make_label(_pause_panel, 15 if big else 12, Color(0.64, 0.55, 0.42))
 	_pause_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_pause_note.position = Vector2(24, 490)
-	_pause_note.size = Vector2(412, 44)
+	_pause_note.position = Vector2(pad, y)
+	_pause_note.size = Vector2(bw, 48.0)
+	_pause_panel.size = Vector2(w, y + 48.0 + 14.0)
 
 func toggle_pause() -> void:
 	if _pause_panel == null:
@@ -996,6 +1121,31 @@ func _menu_quit() -> void:
 	else:
 		get_tree().quit()
 
+# ---------- 进游戏自动全屏（横屏）----------
+## 浏览器要求「全屏」必须由用户手势触发：加载完先试一次（多数会被拦），拦了就等第一次点击/按键/触摸再进。
+func _web_auto_fullscreen() -> void:
+	if not OS.has_feature("web"):
+		return
+	JavaScriptBridge.eval("""
+	(function(){
+		window.__pwAutoFs = true;
+		function go(){
+			try {
+				var el = document.documentElement;
+				if (!document.fullscreenElement && el.requestFullscreen) { el.requestFullscreen().catch(function(){}); }
+				if (screen.orientation && screen.orientation.lock) {
+					try { screen.orientation.lock('landscape').catch(function(){}); } catch(e){}
+				}
+			} catch(e){}
+		}
+		go();
+		function once(){ go(); window.removeEventListener('pointerdown', once); window.removeEventListener('keydown', once); window.removeEventListener('touchend', once); }
+		window.addEventListener('pointerdown', once);
+		window.addEventListener('keydown', once);
+		window.addEventListener('touchend', once);
+	})();
+	""")
+
 # ---------- 全屏（设置里那个勾）----------
 func is_fullscreen() -> bool:
 	if OS.has_feature("web"):
@@ -1015,6 +1165,8 @@ func _menu_fullscreen(on: bool) -> void:
 # ---------- 触屏模式 / HUD 重排（不同宽高比下都贴边）----------
 func set_touch_mode(on: bool) -> void:
 	touch_mode = on
+	if _pause_layer != null and _pause_touch_built != on:
+		_build_pause_panel(_pause_layer)          # 触屏：菜单字号更大、全屏显示那一行最大
 	if _role_bar != null:
 		_role_bar.visible = not on
 	if _hud_help != null:
@@ -1031,9 +1183,8 @@ func set_touch_mode(on: bool) -> void:
 
 func _layout_hud() -> void:
 	var vp: Vector2 = get_viewport().get_visible_rect().size
-	if _toast_lbl != null:
-		_toast_lbl.size = Vector2(900.0, 44.0)
-		_toast_lbl.position = Vector2((vp.x - 900.0) * 0.5, vp.y - 92.0)
+	if _toast_show:
+		_layout_toast()
 	if _tip_btn != null:
 		_tip_btn.position = Vector2(vp.x - 118.0 - 22.0, vp.y - 46.0 - 26.0)
 	if _tip_panel != null:
@@ -1093,6 +1244,7 @@ func _refresh_tips() -> void:
 		th = _font.get_multiline_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, tw, 17).y
 	var h: float = maxf(th + 4.0, 40.0)
 	_tip_text.size = Vector2(tw, h)
+	_tip_text.size = Vector2(tw, h)        # 同上：autowrap Label 要连设两次 size 才稳定
 	_tip_count.text = "已看 %d / %d 条" % [n, layers.size()]
 	_tip_more.text = ("再看一条" if touch_mode else "再看一条  H") if n < layers.size() else ("收起" if touch_mode else "收起  H")
 	if _tip_more.text.begins_with("收起") and touch_mode and _tip_close_btn != null:
@@ -1154,6 +1306,10 @@ func _tip_next_step() -> String:
 # ---------- 输入 ----------
 ## 触屏：通关后点一下屏幕 → 下一站（放 _input 而不是 _unhandled_input：camera_rig 会先吃掉 ScreenTouch）
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey:
+		var k := event as InputEventKey
+		if k.pressed and not k.echo and TOAST_ACTION_KEYS.has(k.keycode):
+			_toast_dismiss()
 	if event is InputEventScreenTouch:
 		var st := event as InputEventScreenTouch
 		if st.pressed and won and level == 1 and not pause_open:
@@ -1224,12 +1380,7 @@ func _process(delta: float) -> void:
 	_light_cd = maxf(0.0, _light_cd - delta)
 	for sk in _shock_cd:
 		_shock_cd[sk] = maxf(0.0, float(_shock_cd.get(sk, 0.0)) - delta)
-	if _toast_left > 0.0:
-		_toast_left -= delta
-		if _toast_lbl != null:
-			_toast_lbl.modulate.a = 1.0 if _toast_left > 0.45 else clampf(_toast_left / 0.45, 0.0, 1.0)
-	elif _toast_lbl != null and _toast_lbl.text != "":
-		_toast_lbl.text = ""
+	_toast_tick(delta)
 	if not won:
 		if level == 1:
 			if not busy:
@@ -1335,14 +1486,110 @@ func _gate_rattle() -> void:
 		_latch_warned = true
 		_toast("门板只颤了一下——像是从门外被什么卡住了", 2.6)
 
-## 屏幕底部的一条反馈（几秒后淡出）。只描述现象，不说解法。
+## 屏幕底部的反馈牌：**不会被时间赶走**——一直留着，直到玩家做了「下一个动作」（再按方向/跳/互动/切人），
+## 或者撑到安全上限（secs × 4，至少 10 秒）自动淡出。只描述现象，不说解法。
 func _toast(text: String, secs: float = 2.2) -> void:
 	last_toast = text
 	if _toast_lbl == null:
 		return
-	_toast_lbl.text = text
+	_toast_show = true
+	_toast_fade = 0.0
+	_toast_hold = 0.30
+	_toast_left = maxf(secs * 4.0, 10.0)
+	_toast_prev_move = InputState.move.length() > 0.25 or InputState.jump_held
+	_toast_poke_seen = InputState.poke_seq
+	_toast_raw = text
 	_toast_lbl.modulate.a = 1.0
-	_toast_left = secs
+	_toast_bg.modulate.a = 1.0
+	_toast_lbl.visible = true
+	_toast_bg.visible = true
+	_layout_toast()
+
+## 按当前文字排出提示牌：宽度跟着字长（单行够就单行，太长手动折行到 760 宽），牌子不超出屏幕。
+## 折行是自己在代码里按字宽算的 —— Godot 的 Label 自动换行 + 动态 size 会在文字刚变的那一帧把高度撑成几千像素。
+func _wrap_text(s: String, maxw: float, fs: int) -> String:
+	if _font == null:
+		return s
+	var out: Array = []
+	var line := ""
+	for i in s.length():
+		var ch: String = s.substr(i, 1)
+		if ch == "\n":
+			out.append(line)
+			line = ""
+			continue
+		var cand: String = line + ch
+		if line != "" and _font.get_string_size(cand, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > maxw:
+			out.append(line)
+			line = ch
+		else:
+			line = cand
+	if line != "":
+		out.append(line)
+	return "\n".join(out)
+
+func _layout_toast() -> void:
+	if _toast_lbl == null or _toast_bg == null or not _toast_show:
+		return
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	var fs: int = 30 if touch_mode else 26
+	var maxw: float = minf(760.0, vp.x - 150.0)
+	var raw: String = _toast_raw if _toast_raw != "" else _toast_lbl.text
+	_toast_lbl.add_theme_font_size_override("font_size", fs)
+	_toast_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
+	var wrapped: String = _wrap_text(raw, maxw, fs)
+	_toast_lbl.text = wrapped
+	var line_h: float = float(fs) * 1.45
+	var max_line_w: float = 0.0
+	var lines: Array = wrapped.split("\n")
+	if _font != null:
+		line_h = _font.get_height(fs)
+		for ln in lines:
+			max_line_w = maxf(max_line_w, _font.get_string_size(String(ln), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+	else:
+		for ln in lines:
+			max_line_w = maxf(max_line_w, float(String(ln).length()) * float(fs) * 0.6)
+	var th: float = float(lines.size()) * line_h
+	var bw: float = clampf(max_line_w + 68.0, 250.0, vp.x - 60.0)
+	var bh: float = th + 34.0
+	var bottom_gap: float = 30.0 if touch_mode else 24.0
+	var x: float = (vp.x - bw) * 0.5
+	var y: float = vp.y - bh - bottom_gap
+	_toast_bg.position = Vector2(x, y)
+	_toast_bg.size = Vector2(bw, bh)
+	_toast_lbl.position = Vector2((vp.x - maxw) * 0.5, y + 15.0)
+	_toast_lbl.size = Vector2(maxw, th + 6.0)
+
+func _toast_dismiss() -> void:
+	if _toast_show and _toast_hold <= 0.0 and _toast_fade <= 0.0:
+		_toast_fade = TOAST_FADE
+
+func _toast_tick(delta: float) -> void:
+	if not _toast_show:
+		return
+	_toast_hold = maxf(0.0, _toast_hold - delta)
+	_toast_left -= delta
+	if _toast_fade <= 0.0 and _toast_hold <= 0.0:
+		# 玩家的下一个动作：触屏点了按钮/切了人（poke_seq）或摇杆/跳从「没按」变成「按下」
+		var mv: bool = InputState.move.length() > 0.25 or InputState.jump_held
+		var poked: bool = InputState.poke_seq != _toast_poke_seen
+		var fresh_move: bool = mv and not _toast_prev_move
+		_toast_prev_move = mv
+		if _toast_left <= 0.0 or poked or fresh_move:
+			_toast_fade = TOAST_FADE
+	if _toast_fade > 0.0:
+		_toast_fade -= delta
+		var a: float = clampf(_toast_fade / TOAST_FADE, 0.0, 1.0)
+		if _toast_lbl != null:
+			_toast_lbl.modulate.a = a
+		if _toast_bg != null:
+			_toast_bg.modulate.a = a
+		if _toast_fade <= 0.0:
+			_toast_show = false
+			if _toast_lbl != null:
+				_toast_lbl.visible = false
+			if _toast_bg != null:
+				_toast_bg.visible = false
 
 func _check_win() -> void:
 	if won or busy:
@@ -1492,7 +1739,7 @@ func _pull_latch(c) -> void:
 	audio.play("gate", 1.3, -8.0)
 	_tween = create_tween()
 	_tween.tween_interval(0.12)
-	_tween.tween_property(_latch, "position:z", _latch_home.z - 0.36, 0.26).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	_tween.tween_property(_latch, "position:z", _latch_home.z + 0.44, 0.26).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	_tween.tween_callback(_on_latch_out)
 	_tween.tween_interval(0.35)
 	_tween.finished.connect(_on_latch_done.bind(c))

@@ -208,5 +208,76 @@ func _run() -> void:
 	await _frames(3)
 	_ok(main._role_bar.visible, "回到键鼠模式 → 角色栏又显示")
 
+	# ---------- 提示牌（toast）：够大够醒目、留在画面里直到下一个动作 ----------
+	main.goto_level(1)
+	await _frames(6)
+	main._toast("这是一条比较长的测试提示：看看它会不会超出屏幕、字号够不够大、能不能看清。", 2.0)
+	await _frames(2)
+	_ok(main._toast_show and main._toast_lbl.visible and main._toast_bg.visible, "提示牌出现（底牌 + 文字都可见）")
+	var tfs: int = main._toast_lbl.get_theme_font_size("font_size")
+	_ok(tfs >= 26, "键鼠提示牌字号 ≥ 26（现在 %d）" % tfs)
+	for i in 6:
+		main._toast_tick(0.5)
+	_ok(main._toast_show and main._toast_fade <= 0.0, "没做动作 → 过了 3 秒提示还在（不会被时间赶走）")
+	var vpz: Vector2 = main.get_viewport().get_visible_rect().size
+	var tr := Rect2(main._toast_bg.position, main._toast_bg.size)
+	_ok(tr.position.x >= 0.0 and tr.end.x <= vpz.x and tr.end.y <= vpz.y, "提示牌整块在屏幕内（%s）" % str(tr))
+	_ok(main._toast_lbl.size.y <= main._toast_bg.size.y + 2.0, "文字高度不超出底牌（文字 %.0f ≤ 牌 %.0f）" % [main._toast_lbl.size.y, main._toast_bg.size.y])
+	var wv := InputEventKey.new()
+	wv.keycode = KEY_W
+	wv.pressed = true
+	main._input(wv)
+	_ok(main._toast_fade > 0.0, "按一下 W（下一个动作）→ 提示开始淡出")
+	for i in 4:
+		main._toast_tick(0.15)
+	_ok(not main._toast_show and not main._toast_lbl.visible and not main._toast_bg.visible, "淡出完 → 提示牌收起")
+	main._toast("再测一条", 2.0)
+	await _frames(2)
+	main._toast_tick(0.4)
+	main.InputState.poke()
+	main._toast_tick(0.05)
+	_ok(main._toast_fade > 0.0, "触屏点了按钮（互动/跳/切人）→ 也算下一个动作，提示开始淡出")
+	for i in 4:
+		main._toast_tick(0.15)
+	main._toast("第三条", 2.0)
+	await _frames(2)
+	main._toast_tick(0.4)
+	main._toast_prev_move = true
+	main._toast_tick(0.1)
+	_ok(main._toast_fade <= 0.0, "一直按住摇杆/方向不放 → 不算新动作，提示不走")
+	# 相机操作（Q/E/Z/X/C/V）不算「下一个动作」：转镜头时提示不该消失
+	main._toast("第四条", 2.0)
+	await _frames(2)
+	main._toast_tick(0.4)
+	var qv := InputEventKey.new()
+	qv.keycode = KEY_E
+	qv.pressed = true
+	main._input(qv)
+	_ok(main._toast_fade <= 0.0, "按 E（转镜头）不算下一个动作 → 提示继续留着")
+	main._toast_tick(12.0)
+	_ok(not main._toast_show, "撑到安全上限（≈10 秒）也会自己淡出")
+	main._toast_tick(0.4)
+
+	# ---------- 菜单：触屏字号放大 + 全屏显示在最底下且最大 ----------
+	main.set_touch_mode(true)
+	await _frames(4)
+	var p2: Panel = main._pause_panel
+	var fbtn: CheckButton = main._pause_fs_btn
+	var tfsz: int = fbtn.get_theme_font_size("font_size")
+	_ok(tfsz >= 34, "触屏菜单：「全屏显示」字号 ≥ 34（现在 %d；按 844 宽的手机折算约 %d px）" % [tfsz, int(round(float(tfsz) * 844.0 / 1280.0))])
+	var lower: float = -1.0
+	for ch in p2.get_children():
+		if ch is Button and ch != fbtn:
+			lower = maxf(lower, (ch as Control).position.y)
+	_ok(lower < fbtn.position.y, "全屏显示排在菜单最底下（其它按钮最低 y=%.0f < 全屏 %.0f）" % [lower, fbtn.position.y])
+	_ok(p2.size.y <= 720.0, "触屏菜单整体不超出 720 高（%.0f）" % p2.size.y)
+	_ok(fbtn.position.x >= 0.0 and fbtn.position.x + fbtn.size.x <= p2.size.x, "全屏显示那一行在面板宽度内")
+	main._toast("触屏字号", 2.0)
+	await _frames(2)
+	_ok(main._toast_lbl.get_theme_font_size("font_size") == 30, "触屏提示牌字号 30（%d）" % main._toast_lbl.get_theme_font_size("font_size"))
+	main.set_touch_mode(false)
+	await _frames(4)
+	_ok(main._pause_fs_btn.get_theme_font_size("font_size") >= 22, "键鼠菜单：「全屏显示」字号 ≥ 22（%d）" % main._pause_fs_btn.get_theme_font_size("font_size"))
+
 	print("Total: %d, Failures: %d" % [checks, failures])
 	quit(0 if failures == 0 else 1)

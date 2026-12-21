@@ -5,6 +5,10 @@ extends RefCounted
 
 static var move: Vector2 = Vector2.ZERO   ## 摇杆向量：x 右为正、y 下为正，长度 ≤ 1（相机相对，同 WASD）
 static var jump_held: bool = false        ## 触屏「跳」按钮按住中（＝空格按住：点按跳、按住滑翔）
+static var poke_seq: int = 0              ## 玩家在触屏上做了「下一个动作」的计数（点互动/跳/切人）→ main 用来收起提示条
+
+static func poke() -> void:
+	poke_seq += 1
 
 static func reset() -> void:
 	move = Vector2.ZERO

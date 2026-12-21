@@ -372,3 +372,35 @@
 
 **验证**：`tests/test_menu.gd` 29 → **36 项**（角色栏可见性 / set_active 同步「当前」/ 点第 3 张卡=按 3 / 按 2 同步 / 角色栏自绘文字字形全覆盖 / 触屏模式隐藏、回键鼠模式显示）；`test_m0` 78、`test_l2` 64、`test_touch` 51 全过；字体子集 896 字。
 **截图**：`iter17_1_desktop_paper.png`（当前=纸人全屏）· `iter17_2_desktop_metal.png` · `iter17_3_l2_wood.png` · `iter17_4_touch_chip.png` → 拼图 `s17_role_sheet.png`（已挂 Notion）。
+
+## 2026-12-20 · 阶段 18：手机自动全屏 + 菜单字号 + 提示牌重做 + 触屏手势落实 + 第一关玻璃盒 / 塑料门 / 大插销
+
+五条反馈一起做：
+
+**① 菜单的「全屏显示」太小 → 挪到最底、字号最大；进游戏自动全屏横屏**
+- `_build_pause_panel` 改成按 `touch_mode` 重建（`set_touch_mode` 里检测到模式变了就重建）：触屏面板 620 宽、按钮字号 26、行高 66；键鼠 460 / 18 / 50。菜单顺序：继续游戏 → 保存 → 载入 → 重开本关 → 退出游戏 → 静音。
+- 最后一行是 `CheckButton`「全屏显示」：触屏字号 **36**、行高 84；键鼠 22。
+- `_web_auto_fullscreen()`：JS 里 `go()` 做 `requestFullscreen()` + `screen.orientation.lock('landscape')`，加载即试一次，再挂 `pointerdown/keydown/touchend` 首次手势重试（浏览器规定全屏必须用户手势触发）。JS 用 `node --check` 过语法；置 `window.__pwAutoFs = true` 便于日后在真机核对。
+
+**② 提示词太小太快 → 纸色提示牌 +「留到下一个动作」**
+- `_toast` 底部改成一整块圆角牌：`_toast_bg`（米白底 0.985/0.935/0.815 + 橙边 3px + 投影 10）+ `_toast_lbl`（深棕 0.20/0.13/0.07，键鼠 26 / 触屏 30）。
+- **不再计时消失**：`_toast_hold`（0.3s 保护）→ 之后只在「下一个动作」时淡出：键盘 W/A/S/D/方向/空格/F/1/2/3/R 新按下（`_input` 里 `TOAST_ACTION_KEYS`）；触屏 `InputState.poke_seq` 变化（点互动 / 跳 / 切人）或摇杆 / 跳从没按变按下。安全上限 `max(secs×4, 10)` 秒。相机键（Q/E/Z/X/C/V）不算动作。
+- 排版：`_wrap_text()` 按字宽手动折行（上限 760、触屏视口窄时 `vp.x - 150`），`AUTOWRAP_OFF` + 行数 × 行高算高度。
+- **坑**：Godot 的 autowrap `Label` 在文字/字号刚变的那一帧设 `size`，高度会被撑成 1548 px、`VERTICAL_ALIGNMENT_CENTER` 把字甩到屏外（截图里牌子是空的）。连设两次 size 也没用（同一帧）；最后改成代码手动折行 + `AUTOWRAP_OFF` 才稳。`_tip_text` 也顺手加了一次重复设 size。
+
+**③ 触屏手势（单指转镜头 / 双指平移 / 双指捏合）落实**
+- `camera_rig.gd` 触屏段重写：`_handle_screen_touch` / `_handle_screen_drag` 直接吃 `ScreenTouch` / `ScreenDrag`——**单指** → `rotate_drag(dx, dy)`；**双指中点** → `pan_drag(mid_delta)`；**双指间距** → `zoom(1/factor)`（远离拉近）。不再依赖「触摸模拟鼠标左键」（之前单指旋转靠这个，容易和第二根手指打架）。
+- 新增 `ui_block: Callable`，由 main 注入 `TouchHud.ui_owns(pos)`：摇杆区（左半屏 0..0.46）、三张角色块、互动 / 跳、右上四个工具键、面板 / 竖屏遮罩、通关遮罩 → 落在这些上面起手的手指进 `_blocked_touches`，不当镜头手势。
+- 触屏手势期间 `camera_rig` 忽略 `InputEventMouseButton/Motion`（否则模拟鼠标会叠加转镜头）；抬手后键鼠路径照旧。
+- 新增 `tests/test_gestures.gd` **23 项**。
+
+**④ 第一关插销更大更「卡住」**
+- 奶白塑料粗栓 0.11×0.19×0.80（原 0.07×0.12×0.36）· 红塑料拉头 0.19×0.27·0.16 · **金黄挂锁**（锁体 0.14×0.40×0.36 + 锁孔 + Torus 锁梁绕 Z 转 90° 套在栓上）· **深灰卡座**（上下颚 + 底板夹住栓头）。
+- 拉出方向改成朝 +z 抽离卡座（`_latch_home.z + 0.44`）；掉在地上的 `_latch_fallen` 同步放大 + 红头 + 挂锁。
+
+**⑤ 第一关盒子 → 玻璃箱 + 塑料门**
+- `_glass_mat()`（α 0.16、roughness 0.06、rim 0.55、双面）：四面墙整面玻璃（原来只有 0.36 高的纸板矮唇）+ 门顶玻璃门楣；箱盖整块玻璃（α 0.14，去掉原右侧缺口）；四角立柱与箱盖四周改白塑料包边。
+- `_plastic_mat()`（roughness 0.26、specular 0.85、rim 0.25）：门板塑料蓝 (0.22,0.56,0.86) + 凸起塑料筋 + 亮黄把手 + 灰塑料门轴（去掉 `tex_wood_floor` 木纹）。
+
+**验证**：`test_m0` 78 / `test_l2` 64 / `test_touch` 51 / `test_menu` 53（+17：提示牌留驻·淡出·字号·不出屏，菜单触屏字号与全屏项位置）/ `test_gestures` 23 / `test_input` PASS；字体子集 931 字；Web 导出 pck 6,747,812，zip 16,922,228 B 同步桌面。
+**截图**：`iter18_1_l1_default.png`（玻璃盒）· `iter18_2_latch_close.png` · `iter18_4_door_wide.png` · `iter18_5_touch_menu.png` · `iter18_6_touch_toast.png` · `iter18_7_desktop_toast.png` → 拼图 `s18_iter_sheet.png`（已挂 Notion）。
