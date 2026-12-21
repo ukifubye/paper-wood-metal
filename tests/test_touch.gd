@@ -203,5 +203,19 @@ func _run() -> void:
 	await _frames(3)
 	_ok(main.touch_mode == false and main._key_hints.visible, "关掉触屏模式 → 键帽条回来")
 
+	# ---------- 竖屏遮罩：字要够大（竖屏画布 1280 宽被缩到手机屏宽）----------
+	th._rot_vp = Vector2.ZERO
+	th._fit_rotate_text(Vector2(1280, 2770))
+	var rtfs: int = th._rot_title.get_theme_font_size("font_size")
+	var rsfs: int = th._rot_sub.get_theme_font_size("font_size")
+	_ok(rtfs >= 96, "竖屏标题「请把手机横过来」字号 ≥ 96 画布像素（现在 %d）" % rtfs)
+	_ok(rtfs * 390.0 / 1280.0 >= 30.0, "折算到 390 宽手机 ≈ %.0f CSS px（原来 34 号只有 10 px）" % (rtfs * 390.0 / 1280.0))
+	_ok(rsfs * 390.0 / 1280.0 >= 17.0, "副标题折算约 %.0f CSS px（≥17）" % (rsfs * 390.0 / 1280.0))
+	_ok(th._rot_icon != null and th._rot_icon.custom_minimum_size.x >= 200.0, "还有旋转图标（%.0f px 画布）" % th._rot_icon.custom_minimum_size.x)
+	# 横屏视口下也不偏离（同一个比例）
+	th._rot_vp = Vector2.ZERO
+	th._fit_rotate_text(Vector2(1565, 720))
+	_ok(th._rot_title.get_theme_font_size("font_size") >= 96, "横向宽画布（1565）时标题仍 ≥ 96（%d）" % th._rot_title.get_theme_font_size("font_size"))
+
 	print("Total: %d, Failures: %d" % [checks, failures])
 	quit(0 if failures == 0 else 1)

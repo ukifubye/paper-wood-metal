@@ -57,7 +57,7 @@ cd build/web && python3 -m http.server 8765   # 打开 http://localhost:8765/ind
 
 ### 手机触屏（无键盘）
 
-手机上用浏览器打开 → 开局自动出现触屏 UI（`DisplayServer.is_touchscreen_available()`；桌面键鼠永远不显示；调试可 `godot --path . -- --touch`）。**横屏**游玩，竖屏会盖一层「请把手机横过来」。
+手机上用浏览器打开 → 开局自动出现触屏 UI（`DisplayServer.is_touchscreen_available()`；桌面键鼠永远不显示；调试可 `godot --path . -- --touch`）。**横屏**游玩，竖屏会盖一层遮罩：旋转图标 + 「请把手机横过来」（字号按画布宽 8.5% 自适应：竖屏画布是 1280 宽被缩到手机屏宽，固定 34 号字只剩 ~10 CSS px，现在 390 宽手机约 33 px）。
 
 | 触屏 | 等价键 | 说明 |
 |---|---|---|

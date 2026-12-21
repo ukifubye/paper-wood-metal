@@ -22,6 +22,10 @@ var _ui: Control
 var _rotate: Control
 
 var _chips: Dictionary = {}
+var _rot_icon: RotIcon
+var _rot_title: Label
+var _rot_sub: Label
+var _rot_vp: Vector2 = Vector2.ZERO
 var _tools: Control
 var _chip_active := 0
 
@@ -104,6 +108,38 @@ class ToolBtn extends Button:
 					var y: float = c.y - 5.5 + float(i) * 5.5
 					draw_line(Vector2(c.x - 10.0, y), Vector2(c.x + 10.0, y), col, 2.2, true)
 
+
+class RotIcon extends Control:
+	## 竖屏遮罩里的「竖屏手机 + 旋转箭头」小图标（自绘，跟着视口大小缩放）
+	var col := Color(0.98, 0.90, 0.76)
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var s: float = minf(size.x, size.y)
+		var c := size * 0.5
+		# 竖着的手机轮廓
+		var pw: float = s * 0.30
+		var ph: float = s * 0.56
+		var r := Rect2(c.x - pw * 0.5, c.y - ph * 0.5, pw, ph)
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0, 0, 0, 0)
+		sb.border_color = col
+		sb.set_border_width_all(maxi(2, int(s * 0.035)))
+		sb.set_corner_radius_all(int(s * 0.07))
+		draw_style_box(sb, r)
+		# 听筒 / 主页键
+		draw_line(Vector2(c.x - pw * 0.14, r.position.y + ph * 0.10), Vector2(c.x + pw * 0.14, r.position.y + ph * 0.10), col, maxf(2.0, s * 0.03), true)
+		draw_circle(Vector2(c.x, r.end.y - ph * 0.11), s * 0.035, col)
+		# 旋转箭头（绕着手机右上方向右转 90°）
+		var rad: float = s * 0.40
+		var w: float = maxf(2.5, s * 0.045)
+		draw_arc(c, rad, deg_to_rad(-155.0), deg_to_rad(-25.0), 28, col, w, true)
+		var a: Vector2 = c + Vector2(cos(deg_to_rad(-25.0)), sin(deg_to_rad(-25.0))) * rad
+		draw_colored_polygon(PackedVector2Array([
+			a + Vector2(-s * 0.10, -s * 0.02), a + Vector2(s * 0.06, -s * 0.01), a + Vector2(-s * 0.01, s * 0.11),
+		]), col)
 
 class StickZone extends Control:
 	signal moved(v: Vector2)
@@ -300,21 +336,23 @@ func _build() -> void:
 	_rotate.add_child(cc)
 	var rv := VBoxContainer.new()
 	rv.add_theme_constant_override("separation", 14)
+	rv.alignment = BoxContainer.ALIGNMENT_CENTER
 	cc.add_child(rv)
-	var rt := Label.new()
-	rt.text = "请把手机横过来"
-	rt.add_theme_font_override("font", _font())
-	rt.add_theme_font_size_override("font_size", 34)
-	rt.add_theme_color_override("font_color", Color(0.98, 0.90, 0.76))
-	rt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rv.add_child(rt)
-	var rs := Label.new()
-	rs.text = "这个游戏的画面是横屏的"
-	rs.add_theme_font_override("font", _font())
-	rs.add_theme_font_size_override("font_size", 18)
-	rs.add_theme_color_override("font_color", Color(0.72, 0.62, 0.47))
-	rs.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rv.add_child(rs)
+	_rot_icon = RotIcon.new()
+	rv.add_child(_rot_icon)
+	_rot_title = Label.new()
+	_rot_title.text = "请把手机横过来"
+	_rot_title.add_theme_font_override("font", _font())
+	_rot_title.add_theme_color_override("font_color", Color(1.0, 0.95, 0.84))
+	_rot_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rv.add_child(_rot_title)
+	_rot_sub = Label.new()
+	_rot_sub.text = "这个游戏的画面是横屏的"
+	_rot_sub.add_theme_font_override("font", _font())
+	_rot_sub.add_theme_color_override("font_color", Color(0.82, 0.72, 0.56))
+	_rot_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rv.add_child(_rot_sub)
+	_fit_rotate_text(get_viewport().get_visible_rect().size)
 
 	# ---- 棋盘层 ----
 	_ui = Control.new()
@@ -506,6 +544,8 @@ func _process(_dt: float) -> void:
 	if portrait != _portrait:
 		_portrait = portrait
 		_rotate.visible = portrait
+	if portrait:
+		_fit_rotate_text(get_viewport().get_visible_rect().size)
 	var hide_ui: bool = portrait or main.pause_open or main.tips_open or main.won
 	if _ui.visible == hide_ui:
 		_ui.visible = not hide_ui
@@ -554,6 +594,24 @@ func ui_owns(pos: Vector2) -> bool:
 	if _stick_zone != null and _stick_zone.visible and _stick_zone.get_global_rect().has_point(pos):
 		return true
 	return false
+
+## 竖屏遮罩的字号：按画布宽度算（竖屏时画布是 1280 宽被缩到手机屏宽，固定 34 号字只剩 ~10 px）。
+## 标题 ≈ 画布宽 8.5%（390 宽的手机上约 33 CSS px）、副标题 4.5%、图标 26%。
+func _fit_rotate_text(vp: Vector2) -> void:
+	if _rot_title == null:
+		return
+	if vp.is_equal_approx(_rot_vp):
+		return
+	_rot_vp = vp
+	var w: float = maxf(vp.x, 640.0)
+	var tfs: int = int(clampf(w * 0.085, 64.0, 220.0))
+	var sfs: int = int(clampf(w * 0.045, 36.0, 120.0))
+	_rot_title.add_theme_font_size_override("font_size", tfs)
+	_rot_sub.add_theme_font_size_override("font_size", sfs)
+	var isz: float = clampf(w * 0.24, 180.0, 560.0)
+	if _rot_icon != null:
+		_rot_icon.custom_minimum_size = Vector2(isz, isz)
+		_rot_icon.size = Vector2(isz, isz)
 
 func _set_act(ready: bool) -> void:
 	if ready == _act_ready:
