@@ -424,12 +424,12 @@ func _build() -> void:
 
 	_jump_btn = Button.new()
 	_jump_btn.name = "JumpBtn"
-	_jump_btn.text = "跳"
+	_jump_btn.text = "跳/滑翔"
 	_jump_btn.focus_mode = Control.FOCUS_NONE
 	_jump_btn.custom_minimum_size = Vector2(124, 124)
 	_jump_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_jump_btn.add_theme_font_override("font", _font())
-	_jump_btn.add_theme_font_size_override("font_size", 26)
+	_jump_btn.add_theme_font_size_override("font_size", 21)
 	_jump_btn.add_theme_color_override("font_color", Color(0.20, 0.11, 0.04))
 	_jump_btn.add_theme_color_override("font_hover_color", Color(0.20, 0.11, 0.04))
 	_jump_btn.add_theme_color_override("font_pressed_color", Color(0.20, 0.11, 0.04))

@@ -363,7 +363,5 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match (event as InputEventKey).keycode:
-			KEY_C:
-				toggle_mode()
 			KEY_V:
-				reset_view()
+				reset_view()            # C（镜头模式）挪到 main：它是可自定义键

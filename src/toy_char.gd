@@ -1,4 +1,5 @@
 extends CharacterBody3D
+const Keybinds = preload("res://src/keybinds.gd")
 ## 玩具人控制器：WASD 移动，空格跳（纸人长按滑翔）+ 程序化「玩具感」动效（不花 Tripo 积分）。
 ## 音效由 main 连这里的信号（jumped / landed / glide_changed）触发。
 
@@ -53,13 +54,13 @@ func _physics_process(delta: float) -> void:
 
 	# 输入（相机相对：W=屏幕上方；镜头转 90° 后 W 仍然是「屏幕上方」）
 	var v := Vector2.ZERO
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+	if Input.is_key_pressed(Keybinds.key("left")) or Input.is_key_pressed(KEY_LEFT):
 		v.x -= 1.0
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+	if Input.is_key_pressed(Keybinds.key("right")) or Input.is_key_pressed(KEY_RIGHT):
 		v.x += 1.0
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+	if Input.is_key_pressed(Keybinds.key("up")) or Input.is_key_pressed(KEY_UP):
 		v.y -= 1.0
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+	if Input.is_key_pressed(Keybinds.key("down")) or Input.is_key_pressed(KEY_DOWN):
 		v.y += 1.0
 	v += InputState.move            # 触屏摇杆（长度 ≤ 1；和键盘相加后统一归一）
 	var dir := Vector3.ZERO
@@ -75,7 +76,7 @@ func _physics_process(delta: float) -> void:
 	velocity.z = dir.z * spd
 
 	# 跳跃（按键边沿，避免按住连跳）
-	var space_down: bool = Input.is_key_pressed(KEY_SPACE) or InputState.jump_held
+	var space_down: bool = Input.is_key_pressed(Keybinds.key("jump")) or InputState.jump_held
 	var jump_edge: bool = space_down and not _space_was_down
 	_space_was_down = space_down
 	if is_on_floor() and jump_edge:

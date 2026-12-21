@@ -8,6 +8,8 @@ const CameraRig = preload("res://src/camera_rig.gd")
 const AudioScript = preload("res://src/audio.gd")
 const TouchHud = preload("res://src/touch_hud.gd")
 const RoleBar = preload("res://src/role_bar.gd")
+const Keybinds = preload("res://src/keybinds.gd")
+const KeyHints = preload("res://src/key_hints.gd")
 const InputState = preload("res://src/input_state.gd")
 
 # ---------- 房间 / 玩具箱几何 ----------
@@ -57,8 +59,7 @@ const L2_VINE_ANCHOR := Vector2(4.05, 1.42)     # 藤翻过桌沿的地方（滑
 const L2_SHELF_Y := 1.60                        # 书桌上方搁板的上表面（= 第一关的舞台）
 const L2_SPAWN := {1: Vector3(-1.3, 1.6, -1.42), 2: Vector3(-2.0, 1.6, -1.44), 3: Vector3(-0.6, 1.6, -1.42)}
 
-const HELP_COMPACT := "WASD 移动 · 空格 跳（纸人长按滑翔）· F 互动 · R 重置 · H 提示 · Esc 菜单 · F1 键位/视角"
-const HELP_FULL := "WASD 移动 · 空格 跳（纸人长按滑翔）· F 互动 · 1/2/3 切换 · R 重置 · H 提示 · Esc 关提示\n视角：长按 Q/E 旋转 · 左键拖动 转/俯仰 · 右键拖动平移 · 滚轮/双指 缩放 · Z/X 俯仰 · C 镜头模式 · V 复位 · M 静音 · F1 收起提示"
+const HELP_FIXED := "视角：长按 Q / E 旋转 · 左键拖动 转/俯仰 · 右键拖动 平移 · 滚轮 缩放 · Z / X 俯仰 · V 复位 · M 静音 · Esc 菜单 · F1 收起"
 
 const CHAR_DEFS := {
 	1: {"name": "纸人", "speed": 5.2, "jump": 5.4, "radius": 0.26, "height": 0.92,
@@ -142,10 +143,16 @@ var _desk_vine: Node3D
 var _win_title: Label
 var _win_sub: Label
 var _role_bar: RoleBar
+var _key_hints: KeyHints
+var _kh_sig: String = ""
+var _keys_panel: Panel
+var _keys_open: bool = false
+var _rebind_action: String = ""
+var _key_btns: Dictionary = {}
+var _keys_hint_lbl: Label
 var _hud_help: Label
 var _toast_lbl: Label
 const TOAST_FADE := 0.28
-const TOAST_ACTION_KEYS := [KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_SPACE, KEY_F, KEY_1, KEY_2, KEY_3, KEY_R]
 var _tip_btn: Button
 var _tip_panel: Panel
 var _tip_text: Label
@@ -493,21 +500,6 @@ func _build_toybox() -> void:
 	_latch = _add_plastic(_hinge, Vector3(0.17, 0.78, 0.12), Vector3(0.11, 0.19, 0.80), bar_col, "LatchBolt")
 	_latch_home = _latch.position
 	_add_plastic(_latch, Vector3(0, 0, 0.46), Vector3(0.19, 0.27, 0.16), Color(0.92, 0.26, 0.18), "LatchTip")
-	# 挂锁：锁体 + 锁孔 + 锁梁（Torus 绕 Z 转 90° → 在门面里成拱形，正好套住栓）
-	_add_plastic(_latch, Vector3(0.13, -0.36, 0.0), Vector3(0.14, 0.40, 0.36), Color(0.98, 0.78, 0.22), "PadlockBody")
-	_add_plastic(_latch, Vector3(0.205, -0.36, 0.0), Vector3(0.02, 0.12, 0.07), Color(0.20, 0.14, 0.08), "PadlockKeyhole")
-	var sh := MeshInstance3D.new()
-	sh.name = "PadlockShackle"
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.125
-	tm.outer_radius = 0.175
-	tm.rings = 16
-	tm.ring_segments = 6
-	sh.mesh = tm
-	sh.position = Vector3(0.16, -0.16, 0.0)
-	sh.rotation_degrees = Vector3(0, 0, 90)
-	sh.material_override = _mat(Color(0.78, 0.80, 0.85), 0.3, 0.6)
-	_latch.add_child(sh)
 	# 门框上的卡座（深灰塑料）：上下两颚 + 底板，夹住栓头
 	_add_plastic(_lvl, Vector3(-0.71, 1.10, -0.66), Vector3(0.22, 0.06, 0.16), Color(0.27, 0.30, 0.34), "LatchJawTop")
 	_add_plastic(_lvl, Vector3(-0.71, 0.86, -0.66), Vector3(0.22, 0.06, 0.16), Color(0.27, 0.30, 0.34), "LatchJawBot")
@@ -584,7 +576,6 @@ func _build_props() -> void:
 	_latch_fallen = _add_plastic(_lvl, Vector3(-0.50, 0.125, -0.66), Vector3(0.11, 0.19, 0.80), Color(0.97, 0.93, 0.80), "LatchFallen")
 	_latch_fallen.rotation_degrees = Vector3(0, 22, 0)
 	_add_plastic(_latch_fallen, Vector3(0, 0, 0.46), Vector3(0.19, 0.27, 0.16), Color(0.92, 0.26, 0.18), "LatchFallenTip")
-	_add_plastic(_latch_fallen, Vector3(0.10, -0.02, 0.0), Vector3(0.13, 0.36, 0.36), Color(0.98, 0.78, 0.22), "LatchFallenLock")
 	_latch_fallen.visible = false
 	_add_box(_lvl, Vector3(5.0, 0.015, 1.6), Vector3(3.2, 0.03, 2.6), Color(0.95, 0.62, 0.4), false, "ExitRug")
 	# 出口标记：一根小旗杆 + 旗面
@@ -751,13 +742,14 @@ func _build_chars() -> void:
 		c.mesh_node = mesh_node
 		# 脚下光圈（当前角色可见）
 		var ring := MeshInstance3D.new()
-		var rm := CylinderMesh.new()
-		rm.top_radius = radius * 1.75
-		rm.bottom_radius = radius * 1.75
-		rm.height = 0.04
+		var rm := TorusMesh.new()
+		rm.inner_radius = radius * 1.55
+		rm.outer_radius = radius * 1.55 + 0.075
+		rm.rings = 28
+		rm.ring_segments = 10
 		ring.mesh = rm
-		ring.position = Vector3(0, 0.02, 0)
-		ring.material_override = _mat(Color(1.0, 0.82, 0.28), 0.5)
+		ring.position = Vector3(0, 0.035, 0)
+		ring.material_override = _marker_mat()
 		ring.name = "Ring"
 		ring.visible = false
 		c.add_child(ring)
@@ -770,7 +762,7 @@ func _build_chars() -> void:
 		arrow.mesh = cm
 		arrow.position = Vector3(0, height + 0.5, 0)
 		arrow.rotation_degrees = Vector3(180, 0, 0)
-		arrow.material_override = _mat(Color(1.0, 0.8, 0.25), 0.4)
+		arrow.material_override = _marker_mat()
 		arrow.name = "Arrow"
 		arrow.visible = false
 		c.add_child(arrow)
@@ -779,6 +771,67 @@ func _build_chars() -> void:
 		c.jumped.connect(_on_char_jumped)
 		c.landed.connect(_on_char_landed)
 		c.glide_changed.connect(_on_char_glide)
+
+# ---------- 键位文案（跟着自定义键变）----------
+func _kname(id: String) -> String:
+	return Keybinds.key_name(Keybinds.key(id))
+
+## F1 展开的完整键位表（第二行是不变的视角/系统键）
+func _help_full_text() -> String:
+	return "移动 %s%s%s%s · %s 跳/滑翔 · %s 互动 · %s/%s/%s 切人 · %s 重置 · %s 提示 · %s 镜头模式\n%s" % [
+		_kname("up"), _kname("left"), _kname("down"), _kname("right"), _kname("jump"), _kname("interact"),
+		_kname("char1"), _kname("char2"), _kname("char3"), _kname("reset"), _kname("tips"), _kname("camera"),
+		HELP_FIXED]
+
+## 左下角键帽条的 token 列表（顺序 = 显示顺序）
+func _key_hints_tokens() -> Array:
+	var t: Array = []
+	for id in ["up", "left", "down", "right"]:
+		t.append({"k": _kname(id)})
+	t.append({"t": "移动"})
+	t.append({"sep": true})
+	if Keybinds.key("jump") == KEY_SPACE:
+		t.append({"space": true})
+	else:
+		t.append({"k": _kname("jump")})
+	t.append({"t": "跳/滑翔"})
+	t.append({"sep": true})
+	t.append({"k": _kname("interact")})
+	t.append({"t": "互动"})
+	t.append({"sep": true})
+	t.append({"k": _kname("reset")})
+	t.append({"t": "重置"})
+	t.append({"sep": true})
+	t.append({"k": _kname("tips")})
+	t.append({"t": "提示"})
+	t.append({"sep": true})
+	t.append({"k": _kname("camera")})
+	t.append({"t": "镜头模式"})
+	t.append({"sep": true})
+	for id in ["char1", "char2", "char3"]:
+		t.append({"k": _kname(id)})
+	t.append({"t": "切人"})
+	t.append({"sep": true})
+	t.append({"k": "Esc"})
+	t.append({"t": "菜单"})
+	return t
+
+func _key_hints_sig() -> String:
+	var s := ""
+	for tk in _key_hints_tokens():
+		s += str(tk) + "|"
+	return s
+
+## 当前角色标记（头顶锥 + 脚下光环）：紫色，加一点自发光，在木色环境里更跳
+func _marker_mat() -> StandardMaterial3D:
+	var mm := StandardMaterial3D.new()
+	mm.albedo_color = Color(0.58, 0.30, 0.92)
+	mm.roughness = 0.35
+	mm.metallic = 0.0
+	mm.emission_enabled = true
+	mm.emission = Color(0.45, 0.20, 0.85)
+	mm.emission_energy_multiplier = 0.55
+	return mm
 
 # ---------- HUD ----------
 func _make_label(parent: Node, fsize: int, color: Color = Color(0.22, 0.15, 0.08)) -> Label:
@@ -832,9 +885,18 @@ func _build_hud() -> void:
 	_role_bar.picked.connect(_on_role_picked)
 	layer.add_child(_role_bar)
 
-	_hud_help = _make_label(layer, 15, Color(0.42, 0.32, 0.2))
+	# 左下角：键位提示条（每个键一块「键帽」小方块，空格是宽键帽 + ␣ 符号）
+	_key_hints = KeyHints.new()
+	_key_hints.font = _font
+	_key_hints.visible = true
+	_key_hints.set_tokens(_key_hints_tokens())
+	_kh_sig = _key_hints_sig()
+	layer.add_child(_key_hints)
+
+	_hud_help = _make_label(layer, 15, Color(0.40, 0.30, 0.18))
 	_hud_help.position = Vector2(24, 154)
-	_hud_help.text = HELP_COMPACT
+	_hud_help.text = ""
+	_hud_help.visible = false
 
 	# 底部反馈行：只报「刚才发生了什么」，不报「你该做什么」（几秒后自己淡出）
 	# 提示条：底部居中的一块「纸色圆角牌」（深棕字、橙边、投影）；一直留到玩家做下一个动作为止
@@ -900,6 +962,7 @@ func _build_hud() -> void:
 	_win_sub.size = Vector2(1280, 50)
 	_win_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_build_pause_panel(layer)
+	_build_keys_panel(layer)
 	_layout_hud()
 
 # ---------- ☰ 菜单（触屏与键盘共用：Esc 打开）：保存 / 载入 / 全屏显示 / 重开本关 / 退出 ----------
@@ -935,7 +998,11 @@ func _build_pause_panel(layer: CanvasLayer) -> void:
 	_make_button(_pause_panel, "退出游戏", fs, Vector2(pad, y), Vector2(bw, bh), _menu_quit)
 	y += bh + gap
 	_pause_mute_btn = _make_button(_pause_panel, "静音：关", fs, Vector2(pad, y), Vector2(bw, bh), _pause_mute)
-	y += bh + gap * 2.2
+	y += bh + gap
+	if not big:
+		_make_button(_pause_panel, "操作设置", fs, Vector2(pad, y), Vector2(bw, bh), _open_keys_panel)   # 触屏没有键盘，这一项只在键鼠菜单里
+		y += bh + gap
+	y += gap * 1.2
 	# ---- 全屏显示：菜单最底下，字号最大（手机上不放大也能一眼看到）----
 	var fsf: int = 36 if big else 22
 	var fh: float = (bh + 18.0) if big else (bh + 4.0)
@@ -958,9 +1025,93 @@ func _build_pause_panel(layer: CanvasLayer) -> void:
 	_pause_note.size = Vector2(bw, 48.0)
 	_pause_panel.size = Vector2(w, y + 48.0 + 14.0)
 
+# ---------- 操作设置（自定义按键）----------
+func _build_keys_panel(layer: CanvasLayer) -> void:
+	_key_btns = {}
+	_keys_panel = Panel.new()
+	_keys_panel.size = Vector2(660, 512)
+	_keys_panel.add_theme_stylebox_override("panel", _btn_style(Color(0.17, 0.12, 0.07, 0.97), Color(0.80, 0.63, 0.38), 18))
+	_keys_panel.visible = false
+	layer.add_child(_keys_panel)
+	var t := _make_label(_keys_panel, 26, Color(0.95, 0.84, 0.62))
+	t.text = "操作设置"
+	t.position = Vector2(26, 14)
+	var sub := _make_label(_keys_panel, 15, Color(0.82, 0.72, 0.55))
+	sub.text = "点一下右边某个键，再按键盘上的新键（Esc 取消）；重键会互相对调"
+	sub.position = Vector2(26, 52)
+	var acts: Array = Keybinds.ACTIONS
+	for i in acts.size():
+		var a: Dictionary = acts[i]
+		var col: int = i / 6
+		var row: int = i % 6
+		var x: float = 26.0 + float(col) * 312.0
+		var y: float = 92.0 + float(row) * 46.0
+		var l := _make_label(_keys_panel, 16, Color(0.95, 0.88, 0.74))
+		l.text = String(a["name"])
+		l.position = Vector2(x, y + 7.0)
+		var b := _make_button(_keys_panel, Keybinds.key_name(Keybinds.key(String(a["id"]))), 15, Vector2(x + 176.0, y), Vector2(120, 36), _begin_rebind.bind(String(a["id"])))
+		_key_btns[String(a["id"])] = b
+	_keys_hint_lbl = _make_label(_keys_panel, 14, Color(0.72, 0.62, 0.46))
+	_keys_hint_lbl.text = "还没有改动；当前键位已自动保存到这台设备上"
+	_keys_hint_lbl.position = Vector2(26, 372)
+	_keys_hint_lbl.size = Vector2(608, 22)
+	var fix := _make_label(_keys_panel, 12, Color(0.60, 0.51, 0.38))
+	fix.text = "固定键：Q / E 转镜头 · Z / X 俯仰 · V 复位视角 · F1 键位表 · Esc 菜单 · M 静音"
+	fix.position = Vector2(26, 398)
+	_make_button(_keys_panel, "恢复默认", 16, Vector2(26, 440), Vector2(160, 44), _keys_defaults)
+	_make_button(_keys_panel, "返回", 16, Vector2(474, 440), Vector2(160, 44), _close_keys_panel)
+	_layout_hud()
+
+func _open_keys_panel() -> void:
+	if _keys_panel == null:
+		return
+	_keys_open = true
+	_rebind_action = ""
+	_keys_panel.visible = true
+	if _pause_panel != null:
+		_pause_panel.visible = false
+	_keys_hint_lbl.text = "点一下右边某个键，再按键盘上的新键（Esc 取消）"
+	_refresh_key_btns()
+
+func _close_keys_panel() -> void:
+	_keys_open = false
+	_rebind_action = ""
+	if _keys_panel != null:
+		_keys_panel.visible = false
+	if pause_open and _pause_panel != null:
+		_pause_panel.visible = true
+	_refresh_key_btns()
+
+func _begin_rebind(id: String) -> void:
+	_rebind_action = id
+	_keys_hint_lbl.text = "正在设置「%s」…… 按下键盘上的新键（Esc 取消）" % Keybinds.action_name(id)
+	_refresh_key_btns()
+
+func _refresh_key_btns() -> void:
+	for id in _key_btns:
+		var b: Button = _key_btns[id]
+		b.text = "按新键…" if id == _rebind_action else Keybinds.key_name(Keybinds.key(String(id)))
+		b.disabled = (_rebind_action != "" and id != _rebind_action)
+
+func _keys_defaults() -> void:
+	_rebind_action = ""
+	Keybinds.reset_all()
+	_keys_hint_lbl.text = "已恢复默认键位：W A S D 走 · 空格 跳/滑翔 · F 互动 · 1/2/3 切人 · R 重置 · H 提示 · C 镜头模式"
+	_refresh_key_btns()
+	_update_hud()
+
+## 这个键是不是「玩法动作键」（按下它会收起提示牌；转镜头等不算）
+func _is_gameplay_key(kc: int) -> bool:
+	for id in ["up", "down", "left", "right", "jump", "interact", "char1", "char2", "char3", "reset"]:
+		if kc == Keybinds.key(id):
+			return true
+	return kc in [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_SPACE]
+
 func toggle_pause() -> void:
 	if _pause_panel == null:
 		return
+	if not pause_open and _keys_open:
+		_close_keys_panel()
 	pause_open = not pause_open
 	_pause_panel.visible = pause_open
 	if pause_open:
@@ -1169,8 +1320,10 @@ func set_touch_mode(on: bool) -> void:
 		_build_pause_panel(_pause_layer)          # 触屏：菜单字号更大、全屏显示那一行最大
 	if _role_bar != null:
 		_role_bar.visible = not on
-	if _hud_help != null:
-		_hud_help.visible = not on
+	if _key_hints != null:
+		_key_hints.visible = not on
+	if _hud_help != null and on:
+		_hud_help.visible = false
 	if _tip_btn != null:
 		_tip_btn.visible = not on
 	if _tip_close_btn != null:
@@ -1185,6 +1338,10 @@ func _layout_hud() -> void:
 	var vp: Vector2 = get_viewport().get_visible_rect().size
 	if _toast_show:
 		_layout_toast()
+	if _key_hints != null:
+		_key_hints.position = Vector2(24.0, vp.y - _key_hints.size.y - 18.0)
+		if _hud_help != null and help_open:
+			_hud_help.position = Vector2(24.0, vp.y - _key_hints.size.y - 18.0 - 58.0)
 	if _tip_btn != null:
 		_tip_btn.position = Vector2(vp.x - 118.0 - 22.0, vp.y - 46.0 - 26.0)
 	if _tip_panel != null:
@@ -1194,6 +1351,8 @@ func _layout_hud() -> void:
 			_tip_panel.position = Vector2(minf(752.0, vp.x - _tip_panel.size.x - 22.0), minf(296.0, vp.y - _tip_panel.size.y - 22.0))
 	if _pause_panel != null:
 		_pause_panel.position = Vector2((vp.x - _pause_panel.size.x) * 0.5, (vp.y - _pause_panel.size.y) * 0.5)
+	if _keys_panel != null:
+		_keys_panel.position = Vector2((vp.x - _keys_panel.size.x) * 0.5, (vp.y - _keys_panel.size.y) * 0.5)
 	if _win_bg != null:
 		_win_bg.size = vp
 	if _win_title != null:
@@ -1289,7 +1448,7 @@ func _tip_next_step() -> String:
 		if not circuit_on:
 			return "切金属人（3）→ 站在电池盒右边那两个断开的线头中间 → 按 F 把电接上（风扇就转了）。"
 		if chars[1].position.y > -0.5:
-			return "切纸人（1）→ 走进风扇前那片风里 → 跳起来长按空格张开滑翔，让风把纸人送到椅子上。"
+			return "切纸人（1）→ 走进风扇前那片风里 → 跳到空中按住%s张开滑翔，让风把纸人送到椅子上。" % ("跳/滑翔键" if touch_mode else _kname("jump"))
 		if not desk_vine:
 			return "切木人（2）→ 跨过带电电线（你绝缘，没事）到右边的盆栽 → 按 F 让藤翻过桌沿垂到椅面；顺手在插线板那儿按 F 拔掉插头。"
 		return "木人、金属人走到盆栽旁的藤边按 F，顺着藤滑到椅子上（金属人得等断电后才行）。"
@@ -1308,8 +1467,21 @@ func _tip_next_step() -> String:
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		var k := event as InputEventKey
-		if k.pressed and not k.echo and TOAST_ACTION_KEYS.has(k.keycode):
-			_toast_dismiss()
+		if k.pressed and not k.echo:
+			if _rebind_action != "":
+				# 改键中：这一下按键就当作新键（Esc = 取消）
+				if k.keycode == KEY_ESCAPE:
+					_keys_hint_lbl.text = "已取消，键位没变"
+				else:
+					Keybinds.set_key(_rebind_action, k.keycode)
+					_keys_hint_lbl.text = "「%s」→ %s（已保存）" % [Keybinds.action_name(_rebind_action), Keybinds.key_name(k.keycode)]
+				_rebind_action = ""
+				_refresh_key_btns()
+				_update_hud()
+				get_viewport().set_input_as_handled()
+				return
+			if _is_gameplay_key(k.keycode):
+				_toast_dismiss()
 	if event is InputEventScreenTouch:
 		var st := event as InputEventScreenTouch
 		if st.pressed and won and level == 1 and not pause_open:
@@ -1317,37 +1489,48 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey:
-		var ke := event as InputEventKey
-		if not ke.pressed or ke.echo:
-			return
-		match ke.keycode:
-			KEY_1:
-				set_active(1)
-			KEY_2:
-				set_active(2)
-			KEY_3:
-				set_active(3)
-			KEY_F:
-				try_interact()
-			KEY_SPACE:
-				if won and level == 1:
-					goto_level(2)
-			KEY_R:
-				reset_room()
-			KEY_M:
-				audio.toggle_mute()
-				_update_hud()
-			KEY_H:
-				toggle_tips()
-			KEY_F1:
-				help_open = not help_open
-				_update_hud()
-			KEY_ESCAPE:
-				if tips_open:
-					_close_tips()
-				else:
-					toggle_pause()
+	if not (event is InputEventKey):
+		return
+	var ke := event as InputEventKey
+	if not ke.pressed or ke.echo:
+		return
+	var kc: int = ke.keycode
+	if _rebind_action != "":
+		return                                    # 正在等新键：由 _input 收走
+	if _keys_open:
+		if kc == KEY_ESCAPE:
+			_close_keys_panel()                   # 改键面板开着：Esc 回菜单，别触发游戏动作
+		return
+	if kc == Keybinds.key("char1"):
+		set_active(1)
+	elif kc == Keybinds.key("char2"):
+		set_active(2)
+	elif kc == Keybinds.key("char3"):
+		set_active(3)
+	elif kc == Keybinds.key("interact"):
+		try_interact()
+	elif kc == Keybinds.key("jump"):
+		if won and level == 1:
+			goto_level(2)
+	elif kc == Keybinds.key("reset"):
+		reset_room()
+	elif kc == Keybinds.key("tips"):
+		toggle_tips()
+	elif kc == Keybinds.key("camera"):
+		if cam_rig != null:
+			cam_rig.toggle_mode()
+			_update_hud()
+	elif kc == KEY_M:
+		audio.toggle_mute()
+		_update_hud()
+	elif kc == KEY_F1:
+		help_open = not help_open
+		_update_hud()
+	elif kc == KEY_ESCAPE:
+		if tips_open:
+			_close_tips()
+		else:
+			toggle_pause()
 
 # ---------- 角色切换 ----------
 ## 鼠标点左上角色卡 = 按 1/2/3
@@ -1619,7 +1802,7 @@ func _check_win() -> void:
 		if touch_mode:
 			_win_sub.text = "点一下屏幕 → 下一站：书桌（2）" if level == 1 else "下一站：厨房（待续）　·　菜单里可重玩本关"
 		else:
-			_win_sub.text = "按 空格 → 下一站：书桌（2）　·　R 重开本关" if level == 1 else "下一站：厨房（待续）　·　R 重玩本关"
+			_win_sub.text = "按 %s → 下一站：书桌（2）　·　%s 重开本关" % [_kname("jump"), _kname("reset")] if level == 1 else "下一站：厨房（待续）　·　%s 重玩本关" % _kname("reset")
 	_win_layer.visible = true
 
 # ---------- 互动（F） ----------
@@ -1801,7 +1984,15 @@ func _update_hud() -> void:
 			bits.append("静音")
 		_role_bar.set_status(" · ".join(bits))
 	if _hud_help != null:
-		_hud_help.text = HELP_FULL if help_open else HELP_COMPACT
+		var want: bool = help_open and not touch_mode
+		_hud_help.visible = want
+		_hud_help.text = _help_full_text() if want else ""
+	if _key_hints != null:
+		var sig: String = _key_hints_sig()
+		if sig != _kh_sig:
+			_kh_sig = sig
+			_key_hints.set_tokens(_key_hints_tokens())
+			_layout_hud()
 	if tips_open:
 		_refresh_tips()
 
