@@ -22,6 +22,9 @@ var scripted_pose: bool = false   # 脚本演出（趴下钻缝）中：_rest_po
 var in_wind: bool = false         # 在风区里（main 每帧喂）：纸人张开滑翔会被风托起、往前送
 var wind_lift: float = 24.0       # 风的升力（> gravity 才会往上升）
 var wind_push: float = 2.4        # 风往前（+Z）推的速度
+var in_water: bool = false        # 在水里（main 每帧喂）：浮住 / 沉底 / 限速
+var water_y: float = 0.0          # 浮着的目标高度（木人浮在水面；金属人 = 缸底）
+var water_speed: float = 0.72     # 水里横向速度倍率
 
 var model: Node3D = null      # 外观包裹层：程序化动效（bob / pitch / roll / 朝向）作用在它身上
 var mesh_node: Node3D = null  # 真正的模型（GLB 或胶囊回退），静态朝向补偿在它身上
@@ -44,8 +47,13 @@ func _physics_process(delta: float) -> void:
 			_rest_pose(delta)
 		return
 
+	# 水里：不给重力——木人浮在 water_y，金属人沉在缸底（y 由 main 给）
+	if in_water:
+		velocity.y = 0.0
+		position.y = lerpf(position.y, water_y, clampf(delta * 8.0, 0.0, 1.0))
+		gliding = false
 	# 重力
-	if not is_on_floor():
+	elif not is_on_floor():
 		velocity.y -= gravity * delta
 		if can_glide and gliding and velocity.y < -2.6:
 			velocity.y = -2.6
@@ -72,6 +80,8 @@ func _physics_process(delta: float) -> void:
 	var spd: float = move_speed
 	if gliding:
 		spd = move_speed * 0.85
+	if in_water:
+		spd *= water_speed
 	velocity.x = dir.x * spd
 	velocity.z = dir.z * spd
 
@@ -79,11 +89,12 @@ func _physics_process(delta: float) -> void:
 	var space_down: bool = Input.is_key_pressed(Keybinds.key("jump")) or InputState.jump_held
 	var jump_edge: bool = space_down and not _space_was_down
 	_space_was_down = space_down
-	if is_on_floor() and jump_edge:
+	if (is_on_floor() or in_water) and jump_edge:
 		velocity.y = jump_speed
+		in_water = false                          # 从水里蹬出来（main 每帧只在下落时才算「在水里」）
 		jumped.emit(kind)
 	# 纸人滑翔：空中 + 下落 + 按住空格（在风区里时，正在上升也算在滑翔）
-	if can_glide and not is_on_floor() and space_down and (velocity.y < 0.0 or in_wind):
+	if can_glide and not in_water and not is_on_floor() and space_down and (velocity.y < 0.0 or in_wind):
 		gliding = true
 	else:
 		gliding = false
@@ -119,7 +130,12 @@ func _animate(delta: float, dir: Vector3) -> void:
 	var bob := 0.0
 	var pitch := 0.0
 	var roll := 0.0
-	if gliding and kind == 1:
+	if in_water:
+		# 浮在水里 / 沉在水底：左右轻摆 + 缓慢上下浮（不是走路的碎步）
+		bob = 0.03 * sin(anim_t * 2.4)
+		roll = sin(anim_t * 3.1) * 0.10
+		pitch = 0.10 * sin(anim_t * 1.7) if moving else 0.0
+	elif gliding and kind == 1:
 		# 纸人滑翔：前倾 + 轻飘摆
 		pitch = 0.55
 		roll = sin(anim_t * 7.0) * 0.10
