@@ -47,9 +47,9 @@ func _cap_w(label: String) -> float:
 	return maxf(28.0, font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, key_fs).x + 18.0)
 
 const SPACE_W := 70.0
-const GAP_K := 4.0
-const GAP_T := 8.0
-const GAP_SEP := 12.0
+const GAP_K := 3.0          # 键帽之间
+const GAP_T := 6.0          # 键帽 → 说明字
+const GAP_SEP := 7.0        # 小圆点分隔（左右各留一份）
 
 func _refit() -> void:
 	if font == null:

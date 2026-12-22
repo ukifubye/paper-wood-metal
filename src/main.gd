@@ -382,14 +382,14 @@ func goto_level(n: int) -> void:
 ## 第三关是夜里：主光/天光/环境压暗，只剩鱼缸灯 + 窗外月光（_build_room3 里那两盏 OmniLight）
 func _set_night(on: bool) -> void:
 	if _env != null:
-		_env.ambient_light_energy = 0.16 if on else 0.36
-		_env.background_color = Color(0.09, 0.11, 0.17) if on else Color(0.86, 0.795, 0.72)
-		_env.ambient_light_color = Color(0.55, 0.66, 0.95) if on else Color(1.0, 0.93, 0.84)
+		_env.ambient_light_energy = 0.24 if on else 0.36
+		_env.background_color = Color(0.11, 0.13, 0.21) if on else Color(0.86, 0.795, 0.72)
+		_env.ambient_light_color = Color(0.60, 0.70, 0.97) if on else Color(1.0, 0.93, 0.84)
 	if _sun != null:
-		_sun.light_energy = 0.10 if on else 1.08
-		_sun.light_color = Color(0.62, 0.72, 1.0) if on else Color(1.0, 0.945, 0.865)
+		_sun.light_energy = 0.20 if on else 1.08
+		_sun.light_color = Color(0.66, 0.75, 1.0) if on else Color(1.0, 0.945, 0.865)
 	if _sky_fill != null:
-		_sky_fill.light_energy = 0.08 if on else 0.36
+		_sky_fill.light_energy = 0.16 if on else 0.36
 
 # ---------- 字体（Web 必须用嵌入字体，否则中文成豆腐块） ----------
 func _load_ui_font() -> Font:
@@ -894,6 +894,9 @@ func _key_hints_tokens() -> Array:
 	for id in ["up", "left", "down", "right"]:
 		t.append({"k": _kname(id)})
 	t.append({"t": "移动"})
+	t.append({"sep": true})
+	t.append({"k": "Q/E"})
+	t.append({"t": "转视角"})
 	t.append({"sep": true})
 	if Keybinds.key("jump") == KEY_SPACE:
 		t.append({"space": true})
