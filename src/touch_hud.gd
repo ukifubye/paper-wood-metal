@@ -37,6 +37,7 @@ var _cam_btn: Button
 var _cam_mode_shown := -1
 
 var _st_on: StyleBoxFlat
+var _st_act_glow: StyleBoxFlat
 var _st_off: StyleBoxFlat
 var _st_jump: StyleBoxFlat
 var _st_jump_press: StyleBoxFlat
@@ -425,6 +426,10 @@ func _build() -> void:
 	_st_jump_press = _rrect(Color(0.86, 0.50, 0.24, 0.98), Color(1.0, 0.94, 0.82, 1.0), 62, 3, 0)
 	_st_on = _rrect(Color(0.97, 0.64, 0.36, 0.95), Color(1.0, 0.92, 0.78, 0.95), 48, 3, 2)
 	_st_off = _rrect(Color(0.16, 0.12, 0.09, 0.45), Color(0.80, 0.70, 0.55, 0.28), 48, 2, 2)
+	# 互动可用 → 发光高亮（亮金键面 + 外圈光晕，呼吸脉动在 _process 里改 shadow）
+	_st_act_glow = _rrect(Color(1.0, 0.74, 0.32, 1.0), Color(1.0, 0.98, 0.86, 1.0), 48, 4, 2)
+	_st_act_glow.shadow_color = Color(1.0, 0.78, 0.30, 0.55)
+	_st_act_glow.shadow_size = 10
 
 	var col := VBoxContainer.new()
 	col.name = "Acts"
@@ -551,8 +556,9 @@ func _process(_dt: float) -> void:
 		_ui.visible = not hide_ui
 		if hide_ui:
 			_reset_inputs()
-	# 互动键：有动作 → 亮；没动作 → 灰不可点。（只亮/灰，不写动作名：不剥夺探索）
+	# 互动键：有动作 → 发光高亮；没动作 → 灰不可点。（只亮/灰，不写动作名：不剥夺探索）
 	_set_act(main.context_action() != "")
+	_pulse_act_glow()
 	# 当前角色高亮
 	var k: int = int(main.active_kind)
 	if k != _chip_active:
@@ -621,6 +627,25 @@ func _set_act(ready: bool) -> void:
 		return
 	_act_btn.disabled = not ready
 	_act_btn.text = "互动"
+	# 可用：发光高亮（呼吸）；不可用：灰
+	_act_btn.add_theme_stylebox_override("normal", _st_act_glow if ready else _st_off)
+	_act_btn.add_theme_stylebox_override("hover", _st_act_glow if ready else _st_off)
+	_act_btn.add_theme_color_override("font_color", Color(0.22, 0.10, 0.02) if ready else Color(0.85, 0.78, 0.66, 0.40))
+	_act_btn.add_theme_color_override("font_focus_color", Color(0.22, 0.10, 0.02) if ready else Color(0.85, 0.78, 0.66, 0.40))
+	_act_btn.queue_redraw()
+	if not ready and _st_act_glow != null:
+		_st_act_glow.shadow_size = 10
+		_st_act_glow.shadow_color = Color(1.0, 0.78, 0.30, 0.55)
+
+## 互动键「发光」的呼吸脉动（只改 stylebox 的 shadow，开销很小）
+func _pulse_act_glow() -> void:
+	if _act_btn == null or _st_act_glow == null or not _act_ready:
+		return
+	var p: float = 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) * 0.0052)
+	_st_act_glow.shadow_size = int(round(8.0 + 12.0 * p))
+	_st_act_glow.shadow_color = Color(1.0, 0.78, 0.30, 0.28 + 0.50 * p)
+	_st_act_glow.bg_color = Color(1.0, 0.72, 0.30, 1.0).lerp(Color(1.0, 0.86, 0.46, 1.0), p)
+	_act_btn.queue_redraw()
 
 func _reset_inputs() -> void:
 	InputState.reset()

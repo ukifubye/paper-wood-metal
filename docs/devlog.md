@@ -474,3 +474,28 @@
 
 **验证**：新增 `tests/test_l3.gd` **73 项**（初始状态与节点齐全 / 夜里主光环境压暗 + 鱼缸灯亮 + 月光被滤 / 机位 / 提示层 / 三级台阶高度 ≤0.9 / 试门 / 纸人落水弹回码头 / 木人浮 与 金属人沉 / 泵开着推不动板 & 木人够不着泵 / 金属人缸底关泵（气泡停）/ 木人推板到 A 码头 / 纸人踩板不被水打湿、纸人推不动 / 摆渡过缸（板与纸人一起到 B）/ 木人从水面跳得出缸、金属人从缸内台阶跳得出缸 / 金属人被吸住 / 纸人拉不动 / 木人拉塌纱窗 + 月光变亮 + 金属人落地 / 纸人推不动窗、金属人推开 / 三只到雨棚通关 + 标题副标题 / 掉出场景回椅子 / 重进第三关复位 / 存档读档（关泵·板·纱窗·窗）/ 字形齐全）。全量回归：m0 78、l2 64、touch 56、menu 56、gestures 23、keys 36、input PASS；字体子集 1008 字。
 **截图**：`l3_0_start`（开局·夜里的房间）/ `l3_1_tank`（木人浮在水面 + 泡沫板 + 鱼缸灯）/ `l3_2_metal_bottom`（金属人沉在缸底滤筒旁）/ `l3_3_screen_stuck`（金属人被纱窗磁条吸住）/ `l3_4_screen_fallen`（纱窗塌了、月光进来）/ `l3_5_window_open`（窗扇推开）/ `l3_6_awning`（雨棚目的地）→ 拼图 `s22_l3_sheet.png`（已挂 Notion）。
+
+## 2026-12-22 · 阶段 23：互动提示 —— 靠近可互动物 → 轮廓高亮 + 互动键发光
+
+**需求**：角色靠近可互动的物体时给一个提示——① 目标可互动物体的**轮廓高亮**；② 手机上**「互动」按钮发光高亮**；③ 电脑上屏幕底部的 **「F」按键高亮发光**。只说「这里能按 F」，不写动作名、不剧透解法（延续「不改，太多提示就没意思」的底线）。
+
+**统一判定（`src/main.gd`）**
+- 新增 `interact_key()`：当前角色此刻按 F 会做/会尝试的那件事的 key（`""`=没有）。第一关逻辑抽成 `_l1_action_key(c)` → `crawl / latch / vine`；第二关用 `_l2_action_key`；第三关用 `_l3_action_key`。`busy` / `won` / 无角色时返回 `""`。
+- `context_action()` 改成基于 `interact_key()`（文案输出与之前逐字相同），三处（按 F 做什么 / 触屏文案 / 高亮目标）永远一致。
+
+**3D 轮廓高亮（新 `src/interact_glow.gd` + main 驱动）**
+- Shader `unshaded, cull_front, depth_draw_never`：`VERTEX += NORMAL * grow * (0.72 + 0.28*power)`，`ALBEDO = glow_color * (0.86 + 0.5*power)`。挂在网格的 `material_overlay` 上 → 一圈外扩的背面外壳，看起来就是物体轮廓外面的一圈金光，不染色本体。
+- `InteractGlow.make_mat(grow)` / `apply(root, mat, out)`（递归收集 MeshInstance3D，跳过半透明玻璃/水面/面片）/ `clear(out)`。
+- main：`_hl_targets(key)` 映射（L1 门板 GateHinge / 插销 / 土堆 Soil；L2 抽屉 / 电池 / 断口两头 GapEndA·B / 插头 / 盆栽+嫩芽 / 桌上藤；L3 房门 Door3 / 水泵滤筒 / 泡沫板 / 纱窗 / 可滑窗扇 `_win_sash`）；`_hl_grow(key)` 0.025~0.14（大物件粗一点）；`_update_interact_glow(delta)` 每帧：key 变了就换目标、`power = 0.65 + 0.35*sin(t*5.2)` 呼吸；`touch_mode / tips_open / pause_open / won / busy` 时不亮；`goto_level` 调 `_hl_reset()`。
+
+**键鼠：F 键帽发光（`src/key_hints.gd`）**
+- token 给互动键加 `hot_id: "interact"`；`set_hot(on)` + `_process` 推进 `hot_pulse`；`_draw_keycap_hot()`：暖橙键面（亮金↔浅橙随呼吸）、亮边框、`shadow_size` 7→14 的外圈光晕、文字改深棕；其它键帽仍是暗色。
+
+**触屏：互动按钮发光（`src/touch_hud.gd`）**
+- 新 `_st_act_glow`（亮金底 + 4px 亮边 + `shadow_color` 光晕）；`_set_act(ready)` 可用→`_st_act_glow`、不可用→`_st_off`（并换深/浅字色）；`_pulse_act_glow()` 每帧改 `shadow_size 8→20`、`shadow_color` alpha、`bg_color` 呼吸。
+- 触屏模式下 3D 轮廓关掉（`_update_interact_glow` 在 `touch_mode` 时把 key 视为空）——小屏上轮廓看不清，按钮发光更直接。
+
+**验证**：新增 `tests/test_glow.gd` **52 项**（开局无高亮 / 三关每个 key 的描边目标正确 / 靠近亮且网格都挂同一材质 / 离开摘干净无残留 / `busy` 灭 / 切关清零 / 通关灭 / 窗开了不再亮 / 键帽条 `hot_on` 与 `hot_id` 标记 / 触屏 `_st_act_glow` + 呼吸 `shadow_size` 变化 + 离开回灰 / 未知 key 不返回目标）。全量回归：m0 78、l2 64、l3 73、touch 56、menu 56、gestures 23、keys 36、input PASS。无新增中文文案 → 字体子集不用重做（字形测试仍过）。
+**像素级 A/B**：门板 / 抽屉的「有 vs 无高亮」帧对比确认确有像素差（门板 1147 px、抽屉 474 px）；vision 复核八格拼图：第 1 格（开局）无描边作对照，2–7 格目标均亮、第 8 格触屏「互动」按钮发光。
+**截图**：`g2_0_l1_idle` / `g2_1_l1_gate` / `g2_2_l2_pot` / `g2_3_l2_drawer` / `g2_4_l3_pump` / `g2_5_l3_board` / `g2_6_l3_door` / `g2_7_touch_act` → 拼图 `s23_glow_sheet.png`（已挂 Notion）。
+**备注**：`docs/claude-code-design-review-2026-12-22.md`（Claude Code 的设计评估）里 P0「靠近可互动物没提示」与本阶段对应（只给「能按 F」不给解法）；其余条目（夜关暗部对比、README 过期、六间房体量）README 已顺手更新。

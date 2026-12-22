@@ -10,6 +10,7 @@ const TouchHud = preload("res://src/touch_hud.gd")
 const RoleBar = preload("res://src/role_bar.gd")
 const Keybinds = preload("res://src/keybinds.gd")
 const KeyHints = preload("res://src/key_hints.gd")
+const InteractGlow = preload("res://src/interact_glow.gd")
 const SwitchBtn = preload("res://src/switch_btn.gd")
 const InputState = preload("res://src/input_state.gd")
 
@@ -207,6 +208,10 @@ var _win_sub: Label
 var _role_bar: RoleBar
 var _key_hints: KeyHints
 var _kh_sig: String = ""
+var _hl_mat: ShaderMaterial          # 互动目标轮廓高亮的材质（当前目标）
+var _hl_meshes: Array = []           # 已挂上轮廓材质的网格（换目标/离开时摘掉）
+var _hl_key: String = ""             # 当前高亮的互动 key（"": 没有）
+var _hl_time: float = 0.0
 var _keys_panel: Panel
 var _keys_open: bool = false
 var _rebind_action: String = ""
@@ -351,6 +356,7 @@ func goto_level(n: int) -> void:
 		cam_rig.set_home(Vector3(4.2, -0.8, 3.6), 40.0, 27.0, Vector2(-6.5, 8.5), Vector2(-1.0, 6.8))
 	_set_night(n == 3)
 	_win_layer.visible = false
+	_hl_reset()
 	InputState.reset()
 	if pause_open:
 		toggle_pause()
@@ -895,7 +901,7 @@ func _key_hints_tokens() -> Array:
 		t.append({"k": _kname("jump")})
 	t.append({"t": "跳/滑翔"})
 	t.append({"sep": true})
-	t.append({"k": _kname("interact")})
+	t.append({"k": _kname("interact"), "hot_id": "interact"})
 	t.append({"t": "互动"})
 	t.append({"sep": true})
 	t.append({"k": _kname("reset")})
@@ -1736,6 +1742,7 @@ func _process(delta: float) -> void:
 	if cam_rig != null:
 		cam_rig.follow = chars.get(active_kind)
 	_update_hud()
+	_update_interact_glow(delta)
 
 func _in_box(p: Vector3) -> bool:
 	return p.x > BOX_X0 - 0.05 and p.x < BOX_X1 + 0.05 and p.z > BOX_Z0 - 0.05 and p.z < BOX_Z1 + 0.05 and p.y < 2.4
@@ -2162,6 +2169,7 @@ func _update_hud() -> void:
 			_kh_sig = sig
 			_key_hints.set_tokens(_key_hints_tokens())
 			_layout_hud()
+		_key_hints.set_hot(interact_key() != "")          # 靠近可互动物 → 键帽条里的互动键发光
 	if tips_open:
 		_refresh_tips()
 
@@ -2560,16 +2568,51 @@ func _interact_l2(c) -> void:
 		"vine":
 			_vine_action(c)
 
-## 触屏「互动」按钮的文案：当前角色此刻按 F 会尝试的那件事（空串 = 没得互动 → 按钮变灰）。
-## 只描述「能试试什么」，不剧透结果；按错了仍然由原来的 toast 反馈（太厚/太轻/没反应）。
-func context_action() -> String:
+## 此刻当前角色按 F 会做/会尝试的那件事的 key（"": 没有可互动的）。
+## 三关共用这一套：_interact_* 用它决定做什么，context_action() 用它出文案，
+## 轮廓高亮（_update_interact_glow）用它的 key 找要描边的物件——三处永远一致。
+func interact_key() -> String:
 	if won or busy:
 		return ""
 	if not chars.has(active_kind):
 		return ""
 	var c = chars[active_kind]
 	if level == 2:
-		match _l2_action_key(c):
+		return _l2_action_key(c)
+	if level == 3:
+		return _l3_action_key(c)
+	return _l1_action_key(c)
+
+## 第一关（玩具箱）：crawl 钻门缝 / latch 拔插销 / vine 长藤
+func _l1_action_key(c) -> String:
+	var pxz := Vector2(c.position.x, c.position.z)
+	if active_kind == 1:
+		if _in_box(c.position):
+			if pxz.distance_to(GAP_ANCHOR) <= 1.5:
+				return "crawl"
+		elif not latch_open and pxz.distance_to(LATCH_ANCHOR) <= 1.05:
+			return "latch"
+	elif active_kind == 2:
+		if _in_box(c.position):
+			if not vine_grown and pxz.distance_to(Vector2(SOIL_POS.x, SOIL_POS.z)) <= 1.35:
+				return "vine"
+			if not gate_open and pxz.distance_to(GAP_ANCHOR) <= 1.5:
+				return "crawl"
+	elif active_kind == 3:
+		if _in_box(c.position) and not gate_open and pxz.distance_to(GAP_ANCHOR) <= 1.5:
+			return "crawl"
+	return ""
+
+## 触屏「互动」按钮的文案：当前角色此刻按 F 会尝试的那件事（空串 = 没得互动 → 按钮变灰）。
+## 只描述「能试试什么」，不剧透结果；按错了仍然由原来的 toast 反馈（太厚/太轻/没反应）。
+func context_action() -> String:
+	if won or busy:
+		return ""
+	var key: String = interact_key()
+	if key == "":
+		return ""
+	if level == 2:
+		match key:
 			"drawer":
 				return "钻抽屉"
 			"take":
@@ -2584,7 +2627,7 @@ func context_action() -> String:
 				return "顺藤滑下"
 		return ""
 	if level == 3:
-		match _l3_action_key(c):
+		match key:
 			"door":
 				return "推门"
 			"pump":
@@ -2596,24 +2639,108 @@ func context_action() -> String:
 			"window":
 				return "推窗"
 		return ""
-	# 第一关
-	var pxz := Vector2(c.position.x, c.position.z)
-	if active_kind == 1:
-		if _in_box(c.position):
-			if pxz.distance_to(GAP_ANCHOR) <= 1.5:
-				return "钻门缝"
-		elif not latch_open and pxz.distance_to(LATCH_ANCHOR) <= 1.05:
-			return "拔插销"
-	elif active_kind == 2:
-		if _in_box(c.position):
-			if not vine_grown and pxz.distance_to(Vector2(SOIL_POS.x, SOIL_POS.z)) <= 1.35:
-				return "长藤"
-			if not gate_open and pxz.distance_to(GAP_ANCHOR) <= 1.5:
-				return "钻门缝"
-	elif active_kind == 3:
-		if _in_box(c.position) and not gate_open and pxz.distance_to(GAP_ANCHOR) <= 1.5:
+	match key:
+		"crawl":
 			return "钻门缝"
+		"latch":
+			return "拔插销"
+		"vine":
+			return "长藤"
 	return ""
+
+# ---------- 互动提示：靠近可互动的东西 → 轮廓高亮 + 互动键发光 ----------
+## 这个 key 对应的「该被描边的物件」。返回里可以有空（没有就跳过）。
+func _hl_targets(key: String) -> Array:
+	if key == "" or _lvl == null:
+		return []
+	var out: Array = []
+	if level == 1:
+		match key:
+			"crawl":
+				out = [_hinge]
+			"latch":
+				out = [_latch]
+			"vine":
+				out = [_lvl.get_node_or_null("Soil")]
+	elif level == 2:
+		match key:
+			"drawer":
+				out = [_drawer]
+			"take":
+				out = [_battery]
+			"gap":
+				out = [_lvl.get_node_or_null("GapEndA"), _lvl.get_node_or_null("GapEndB")]
+			"plug":
+				out = [_plug]
+			"pot":
+				out = [_lvl.get_node_or_null("DeskPot"), _lvl.get_node_or_null("DeskSprout")]
+			"vine":
+				out = [_desk_vine]
+	else:
+		match key:
+			"door":
+				out = [_lvl.get_node_or_null("Door3")]
+			"pump":
+				out = [_pump]
+			"board":
+				out = [_board]
+			"screen_pull":
+				out = [_screen]
+			"window":
+				out = [_win_sash]
+	return out
+
+## 轮廓外扩多少：小东西细一点，大东西粗一点才看得出来
+func _hl_grow(key: String) -> float:
+	match key:
+		"door":
+			return 0.14
+		"crawl":
+			return 0.095
+		"drawer":
+			return 0.085
+		"screen_pull":
+			return 0.08
+		"window":
+			return 0.08
+		"board":
+			return 0.075
+		"vine":
+			return 0.065
+		"pot":
+			return 0.055
+		"pump":
+			return 0.05
+		"gap":
+			return 0.045
+		"plug":
+			return 0.04
+		"latch":
+			return 0.04
+		"take":
+			return 0.035
+	return 0.06
+
+func _hl_reset() -> void:
+	InteractGlow.clear(_hl_meshes)
+	_hl_mat = null
+	_hl_key = ""
+	_hl_time = 0.0
+
+func _update_interact_glow(delta: float) -> void:
+	var key: String = "" if (touch_mode or tips_open or pause_open) else interact_key()
+	if key != _hl_key:
+		InteractGlow.clear(_hl_meshes)
+		_hl_mat = null
+		_hl_key = key
+		_hl_time = 0.0
+		if key != "":
+			_hl_mat = InteractGlow.make_mat(_hl_grow(key))
+			for nd in _hl_targets(key):
+				InteractGlow.apply(nd, _hl_mat, _hl_meshes)
+	if _hl_mat != null and _hl_key != "":
+		_hl_time += delta
+		_hl_mat.set_shader_parameter("power", 0.65 + 0.35 * sin(_hl_time * 5.2))
 
 ## 木人让盆栽的藤翻过桌沿、垂到椅面（下桌的梯子）
 func _grow_desk_vine() -> void:

@@ -15,11 +15,27 @@ var key_fg := Color(1.0, 0.95, 0.84)
 var fsize := 15
 var key_h := 30.0
 var key_fs := 14
+## 互动键高亮：靠近可互动物时，带 hot_id="interact" 的那块键帽点亮 + 呼吸发光
+var hot_on := false
+var hot_pulse := 0.0
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	focus_mode = Control.FOCUS_NONE
 	visible = false
+	set_process(false)
+
+func set_hot(on: bool) -> void:
+	if hot_on == on:
+		return
+	hot_on = on
+	hot_pulse = 0.0
+	set_process(on)
+	queue_redraw()
+
+func _process(delta: float) -> void:
+	hot_pulse += delta
+	queue_redraw()
 
 func set_tokens(t: Array) -> void:
 	tokens = t
@@ -61,8 +77,13 @@ func _draw() -> void:
 		if tk.has("k"):
 			var label: String = String(tk["k"])
 			var w: float = _cap_w(label)
-			_draw_keycap(Rect2(x, 0.0, w, key_h))
-			draw_string(font, Vector2(x, cy + float(key_fs) * 0.36), label, HORIZONTAL_ALIGNMENT_CENTER, w, key_fs, key_fg)
+			var hot: bool = hot_on and String(tk.get("hot_id", "")) == "interact"
+			if hot:
+				_draw_keycap_hot(Rect2(x, 0.0, w, key_h))
+				draw_string(font, Vector2(x, cy + float(key_fs) * 0.36 - 1.0), label, HORIZONTAL_ALIGNMENT_CENTER, w, key_fs, Color(0.24, 0.12, 0.04))
+			else:
+				_draw_keycap(Rect2(x, 0.0, w, key_h))
+				draw_string(font, Vector2(x, cy + float(key_fs) * 0.36), label, HORIZONTAL_ALIGNMENT_CENTER, w, key_fs, key_fg)
 			x += w + GAP_K
 		elif tk.has("space"):
 			var r := Rect2(x, 0.0, SPACE_W, key_h)
@@ -82,6 +103,23 @@ func _draw() -> void:
 		elif tk.has("sep"):
 			draw_circle(Vector2(x + GAP_SEP, cy), 2.2, Color(ink.r, ink.g, ink.b, 0.75))
 			x += GAP_SEP * 2.0
+
+## 点亮 + 呼吸发光的键帽（互动键）：暖橙色键面、亮边框、外面一圈光晕
+func _draw_keycap_hot(r: Rect2) -> void:
+	var p: float = 0.5 + 0.5 * sin(hot_pulse * 5.2)
+	var edge := StyleBoxFlat.new()
+	edge.bg_color = Color(0.58, 0.26, 0.04, 0.95)
+	edge.set_corner_radius_all(8)
+	draw_style_box(edge, Rect2(r.position.x, r.position.y + 3.0, r.size.x, r.size.y))
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(1.0, 0.66, 0.26, 1.0).lerp(Color(1.0, 0.84, 0.44, 1.0), p)
+	sb.border_color = Color(1.0, 0.98, 0.88, 1.0)
+	sb.set_border_width_all(2)
+	sb.border_width_bottom = 3
+	sb.set_corner_radius_all(8)
+	sb.shadow_color = Color(1.0, 0.74, 0.22, 0.35 + 0.45 * p)
+	sb.shadow_size = int(round(7.0 + 7.0 * p))
+	draw_style_box(sb, Rect2(r.position.x, r.position.y - 1.0, r.size.x, r.size.y - 2.0))
 
 func _draw_keycap(r: Rect2) -> void:
 	var sb := StyleBoxFlat.new()
