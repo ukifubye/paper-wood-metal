@@ -511,3 +511,14 @@
 
 **验证**：test_keys 36、test_l3 73、test_m0 78、test_menu 56、test_touch 56、test_glow 52 全过；字形检查 转/视/角 都在。
 **截图**：`p1_1_l1_hints.png`（键位行含 Q/E 转视角）、`p1_2_l3_start.png`（提亮后夜景）、`p1_3_l3_sill.png`（提亮后窗台近景）→ 拼图 `s24_p1_sheet.png`（键位行放大 / 夜·提亮前 / 夜·提亮后 / 提亮后近景，已挂 Notion）。
+
+## 2026-12-22 · 阶段 25：删掉右下角多余的「提示 H」按钮
+
+**原因**：左下角键位行里已经有 `[H] 提示`（阶段 24 加完「Q/E 转视角」后那一行也完整了），右下角那块大按钮重复、多余，而且占地方。
+
+**改动（`src/main.gd`）**
+- 删掉 `var _tip_btn`、`_build_hud()` 里的 `_make_button(layer, "提示  H", …)`、`set_touch_mode()` 里对它的显隐、`_layout_hud()` 里对它的定位。
+- 提示面板（`_tip_panel`）与 `toggle_tips()` 保留：键鼠按 **H** 打开（键位行里写着），触屏走右上**灯泡**图标按钮，面板里的「再看一条 H」按钮照旧。
+- `tests/test_touch.gd` 两条断言改成：键鼠模式下键帽条在且 `_tip_btn` 已不存在（`main.get("_tip_btn") == null`）；触屏模式下键帽条隐藏、提示走右上灯泡。
+
+**验证**：全量测试 m0 78 / l2 64 / l3 73 / glow 52 / touch 56 / menu 56 / gestures 23 / keys 36 / input PASS；截图确认右下角按钮消失、按 H 仍能弹出提示面板。

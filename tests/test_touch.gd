@@ -35,7 +35,7 @@ func _run() -> void:
 	# ---------- 默认（键鼠）：触屏 UI 不出现 ----------
 	_ok(th != null and th.visible == false, "默认不显示触屏 UI（桌面键鼠看不到按钮）")
 	_ok(main.touch_mode == false, "默认不是触屏模式")
-	_ok(main._key_hints.visible and main._tip_btn.visible, "键鼠模式：左下角键帽条 + 提示按钮都在")
+	_ok(main._key_hints.visible and main.get("_tip_btn") == null, "键鼠模式：左下角键帽条在；右下角「提示 H」按钮已删除（提示只留键帽条里的 [H] 提示）")
 	_ok(not th._ui.visible == false, "触屏 UI 内部节点已构建")
 
 	# ---------- 第一个触摸事件 → 触屏 UI 出现 ----------
@@ -47,7 +47,7 @@ func _run() -> void:
 	await _frames(3)
 	_ok(th.visible == true, "收到第一个触摸 → 触屏 UI 出现")
 	_ok(main.touch_mode == true, "进入触屏模式")
-	_ok(not main._key_hints.visible and not main._tip_btn.visible, "触屏模式：藏键帽条与旧提示按钮")
+	_ok(not main._key_hints.visible and main.get("_tip_btn") == null, "触屏模式：藏键帽条（提示走右上灯泡按钮）")
 	_ok(th._chips.size() == 3 and th._chips.has(1) and th._chips.has(3), "左上 3 个角色块（Paper/Wood/Metal）")
 	_ok(th._chips[1].caption == "Paper" and th._chips[2].caption == "Wood" and th._chips[3].caption == "Metal", "角色块英文名 Paper / Wood / Metal")
 	_ok(th._chips[1].on and not th._chips[2].on, "当前角色（纸人）高亮")

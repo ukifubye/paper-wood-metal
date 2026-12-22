@@ -220,7 +220,6 @@ var _keys_hint_lbl: Label
 var _hud_help: Label
 var _toast_lbl: Label
 const TOAST_FADE := 0.28
-var _tip_btn: Button
 var _tip_panel: Panel
 var _tip_text: Label
 var _tip_count: Label
@@ -1026,8 +1025,7 @@ func _build_hud() -> void:
 	_toast_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast_lbl.visible = false
 
-	# 右下角「提示」按钮 + 提示面板（按 H 或点按钮才展开）
-	_tip_btn = _make_button(layer, "提示  H", 18, Vector2(1140, 648), Vector2(118, 46), toggle_tips)
+	# 提示面板（按 H 才展开；键位行里已经有 [H] 提示，右下角不再放按钮）
 	_tip_panel = Panel.new()
 	_tip_panel.position = Vector2(700, 200)
 	_tip_panel.size = Vector2(560, 320)
@@ -1463,8 +1461,6 @@ func set_touch_mode(on: bool) -> void:
 		_key_hints.visible = not on
 	if _hud_help != null and on:
 		_hud_help.visible = false
-	if _tip_btn != null:
-		_tip_btn.visible = not on
 	if _tip_close_btn != null:
 		_tip_close_btn.visible = on
 	if _tip_esc_lbl != null:
@@ -1481,8 +1477,6 @@ func _layout_hud() -> void:
 		_key_hints.position = Vector2(24.0, vp.y - _key_hints.size.y - 18.0)
 		if _hud_help != null and help_open:
 			_hud_help.position = Vector2(24.0, vp.y - _key_hints.size.y - 18.0 - 58.0)
-	if _tip_btn != null:
-		_tip_btn.position = Vector2(vp.x - 118.0 - 22.0, vp.y - 46.0 - 26.0)
 	if _tip_panel != null:
 		if touch_mode:
 			_tip_panel.position = Vector2((vp.x - _tip_panel.size.x) * 0.5, (vp.y - _tip_panel.size.y) * 0.5)
@@ -1501,7 +1495,7 @@ func _layout_hud() -> void:
 		_win_sub.position = Vector2(0.0, vp.y * 0.34 + 128.0)
 		_win_sub.size = Vector2(vp.x, 50.0)
 
-# ---------- 提示（💡）：按 H / 点按钮展开，一层一条逐步解锁 ----------
+# ---------- 提示（💡）：按 H（或触屏右上灯泡）展开，一层一条逐步解锁 ----------
 func toggle_tips() -> void:
 	if not tips_open:
 		tips_open = true
