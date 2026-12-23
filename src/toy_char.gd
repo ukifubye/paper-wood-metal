@@ -29,6 +29,7 @@ var water_speed: float = 0.72     # 水里横向速度倍率
 var model: Node3D = null      # 外观包裹层：程序化动效（bob / pitch / roll / 朝向）作用在它身上
 var mesh_node: Node3D = null  # 真正的模型（GLB 或胶囊回退），静态朝向补偿在它身上
 var facing: float = 0.0       # 世界朝向：+Z 为 0，atan2(dir.x, dir.z)
+var move_dir: Vector3 = Vector3.ZERO   # 这一物理帧的输入方向（相机相对换算后；被挡住时 velocity 会变 0，所以另记一份——推积木要用）
 var anim_t: float = 0.0
 var cam_yaw: float = 0.0      # 当前镜头 yaw（弧度）——main 每帧喂进来，WASD 用它换算成相机相对方向
 
@@ -39,6 +40,7 @@ var _glide_prev: bool = false
 func _physics_process(delta: float) -> void:
 	if frozen or not active:
 		velocity = Vector3.ZERO
+		move_dir = Vector3.ZERO
 		gliding = false
 		if _glide_prev:
 			_glide_prev = false
@@ -49,8 +51,13 @@ func _physics_process(delta: float) -> void:
 
 	# 水里：不给重力——木人浮在 water_y，金属人沉在缸底（y 由 main 给）
 	if in_water:
-		velocity.y = 0.0
-		position.y = lerpf(position.y, water_y, clampf(delta * 8.0, 0.0, 1.0))
+		if water_y > -900.0:
+			# 浮着的那种（木人）：贴到水面
+			velocity.y = 0.0
+			position.y = lerpf(position.y, water_y, clampf(delta * 8.0, 0.0, 1.0))
+		elif not is_on_floor():
+			# 沉底的那种（金属人）：正常往下沉，会被缸里的台阶 / 缸底接住
+			velocity.y -= gravity * delta
 		gliding = false
 	# 重力
 	elif not is_on_floor():
@@ -82,6 +89,7 @@ func _physics_process(delta: float) -> void:
 		spd = move_speed * 0.85
 	if in_water:
 		spd *= water_speed
+	move_dir = dir
 	velocity.x = dir.x * spd
 	velocity.z = dir.z * spd
 

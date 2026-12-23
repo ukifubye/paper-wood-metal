@@ -83,8 +83,25 @@ const L3_SILL_X1 := 11.0
 const L3_SILL_Z0 := 4.2
 const L3_SILL_Z1 := 5.6
 const L3_SILL_Y := -0.2
-const L3_STOOL_POS := Vector3(9.6, -1.9, 0.1)        # 矮脚凳顶面
-const L3_BOOKS_POS := Vector3(9.9, -1.4, 0.85)       # 绘本摞顶面
+const L3_STOOL_POS := Vector3(8.74, -1.20, 1.45)    # 矮脚凳顶面（上柜第 5 级；0.52(x) × 1.2(z)）
+const L3_BOOKS_POS := Vector3(8.13, -1.50, 1.45)    # 绘本摞顶面（上柜第 4 级；0.48(x) × 1.05(z)）
+const L3_BLOCK_H := [0.30, 0.60, 0.90]               # 三块可推积木的高度（低/中/高 = 上柜第 1/2/3 级）
+const L3_BLOCK_HALF := 0.31                          # 积木半宽（0.62 见方）
+const L3_BLOCK_SPOT := [Vector3(6.32, -2.55, 1.45), Vector3(6.95, -2.40, 1.45), Vector3(7.58, -2.25, 1.45)]   # 台阶理想位 = 积木中心（低/中/高；沿 +x 一级级上去）
+const L3_STAIR_Z := 1.45
+const L3_SILLBOX_POS := Vector3(10.15, -0.725, 5.25) # 窗台前的小箱子（B 码头 → 窗台 的半级）
+const L3_SILLBOX_TOP := -0.55
+const L3_BLOCK_SOLIDS := [
+	Rect2(-5.8, 1.4, 2.4, 2.4),        # 玩具箱
+	Rect2(8.48, 0.85, 0.52, 1.2),      # 矮脚凳
+	Rect2(7.89, 0.925, 0.48, 1.05),    # 绘本摞
+	Rect2(3.05, 1.05, 0.5, 0.5),       # 皮球
+	Rect2(5.35, 0.70, 0.3, 0.3),       # 桌腿（右）
+	Rect2(-5.65, 0.95, 0.3, 0.3),      # 桌腿（左）
+	Rect2(1.97, 2.92, 0.86, 0.36),     # 拖鞋
+	Rect2(1.07, 2.62, 0.86, 0.36),     # 拖鞋
+	Rect2(4.5, 4.5, 1.0, 0.8),         # 地上的绘本
+]
 const L3_WIN_Z0 := 4.25
 const L3_WIN_Z1 := 5.55
 const L3_WIN_Y0 := -0.1
@@ -108,7 +125,7 @@ const CHAR_DEFS := {
 		"color": Color(0.99, 0.97, 0.92), "spawn": Vector3(-4.2, 0.3, 0.6)},
 	2: {"name": "木人", "speed": 4.1, "jump": 4.9, "radius": 0.30, "height": 1.02,
 		"color": Color(0.55, 0.32, 0.12), "spawn": Vector3(-3.0, 0.3, -0.4)},
-	3: {"name": "金属人", "speed": 2.9, "jump": 2.4, "radius": 0.34, "height": 1.12,
+	3: {"name": "金属人", "speed": 2.9, "jump": 3.8, "radius": 0.34, "height": 1.12,
 		"color": Color(0.35, 0.55, 0.85), "spawn": Vector3(-2.2, 0.3, 0.8)},
 }
 
@@ -192,6 +209,11 @@ var board_dock: String = "mid"      # 泡沫板位置：mid / A / B
 var screen_state: String = "on"     # 磁吸纱窗：on（吸着）/ attached（吸住金属人）/ fallen（塌了）
 var window_open: bool = false       # 玻璃窗被推开
 var _paper_wet_cd: float = 0.0
+var _l3_blocks: Array = []           # 三块可推积木 [{node, h, half}]
+var _ledge_t: Dictionary = {1: 0.0, 2: 0.0, 3: 0.0}   # 各只在鱼缸薄边沿上站了多久（到点打滑）
+var _ledge_snd_cd: float = 0.0
+var _paper_dry_pos: Vector3 = Vector3(9.8, -0.9, 1.3)  # 纸人上一次站稳的干地方（落水送回这儿）
+var _l3_push_hint_cd: float = 0.0
 var _board: Node3D
 var _board_from: Vector3
 var _pump: Node3D
@@ -307,6 +329,11 @@ func _reset_level_state() -> void:
 	window_open = false
 	_paper_wet_cd = 0.0
 	_l3_wet_prev = {1: false, 2: false, 3: false}
+	_l3_blocks = []
+	_ledge_t = {1: 0.0, 2: 0.0, 3: 0.0}
+	_ledge_snd_cd = 0.0
+	_paper_dry_pos = L3_A_DOCK
+	_l3_push_hint_cd = 0.0
 	_board = null
 	_pump = null
 	_bubbles = null
@@ -1255,13 +1282,18 @@ func _save_dict() -> Dictionary:
 		if chars.has(key):
 			var p: Vector3 = chars[key].position
 			pos[str(key)] = [p.x, p.y, p.z]
+	var bpos := []
+	for b in _l3_blocks:
+		var bn: Node3D = b["node"]
+		if bn != null:
+			bpos.append([bn.position.x, bn.position.z])
 	return {
 		"v": 1,
 		"level": level,
 		"active": active_kind,
 		"l1": {"latch_open": latch_open, "vine_grown": vine_grown, "gate_open": gate_open, "gate_propped": gate_propped},
 		"l2": {"drawer_open": drawer_open, "battery_in": battery_in, "plugged": plugged, "desk_vine": desk_vine},
-		"l3": {"pump_on": pump_on, "board_dock": board_dock, "screen_state": screen_state, "window_open": window_open},
+		"l3": {"pump_on": pump_on, "board_dock": board_dock, "screen_state": screen_state, "window_open": window_open, "blocks": bpos},
 		"pos": pos,
 	}
 
@@ -1355,6 +1387,14 @@ func _apply_saved_state(d: Dictionary) -> void:
 		if bool(l3.get("window_open", false)) and _win_sash != null:
 			window_open = true
 			_win_sash.position.z += 0.62
+		var bl: Array = l3.get("blocks", [])
+		if bl.size() == _l3_blocks.size():
+			for bi in range(_l3_blocks.size()):
+				var bn2: Node3D = _l3_blocks[bi]["node"]
+				var bp: Array = bl[bi]
+				if bn2 != null and bp.size() == 2:
+					bn2.position.x = float(bp[0])
+					bn2.position.z = float(bp[1])
 	var pos: Dictionary = d.get("pos", {})
 	for key in [1, 2, 3]:
 		if not chars.has(key):
@@ -1561,8 +1601,8 @@ func _tip_layers() -> Array:
 	if level == 3:
 		return [
 			"目标：逃出这个房间——门打不开，三只都得翻出窗户、落到窗外的雨棚上。",
-			"观察：房门把手太高、门底塞死了；夜里屋里只有鱼缸的灯亮着。窗边柜台上嵌着一口鱼缸，水是满的，缸里的水泵还在转（水在流）；窗上还吸着一层纱窗。",
-			"三只的天性：纸人最轻，但一沾水就软；木人会浮在水面上；金属人最重，沉得下去——而且他是铁做的，会被磁铁吸住。",
+			"观察：房门把手太高、门底塞死了；夜里屋里只有鱼缸的灯亮着。窗边柜台上嵌着一口鱼缸，水是满的，缸里的水泵还在转（水在流）；窗上还吸着一层纱窗。地上散着三块高低不同的积木；柜子前还有一摞绘本和一只矮脚凳——柜台面很高，得一级一级垫上去。",
+			"三只的天性：纸人最轻，但一沾水就软；木人会浮在水面上；金属人最重，沉得下去，也推得动地上的积木——而且他是铁做的，会被磁铁吸住。鱼缸的边沿又窄又滑，别想从边沿绕过去。",
 			"下一步：" + _tip_next_step(),
 		]
 	if level == 2:
@@ -1583,6 +1623,8 @@ func _tip_next_step() -> String:
 	if level == 3:
 		var wood_at_b: bool = _in_zone_xy(chars[2].position, L3_B_DOCK, 1.6) and chars[2].position.y > -1.2
 		if pump_on:
+			if not _l3_stairs_built():
+				return "先上柜台面：切金属人（3）→ 把地上那三块积木推到柜子跟前，排成从低到高的台阶（矮的在外、高的靠里）→ 再上绘本摞、矮脚凳、柜台面。"
 			return "切金属人（3）→ 从柜台面跳进缸里，沉到缸底走到滤筒旁按 F 把水泵关掉（水静了，泡沫板才推得动）。"
 		if board_dock == "mid":
 			return "切木人（2）→ 走下水、浮在水面上（你浮得起来）→ 靠近漂着的泡沫板按 F，把它推到自己这头的池边。"
@@ -1591,9 +1633,9 @@ func _tip_next_step() -> String:
 		if board_dock == "A":
 			return "切木人（2）→ 在水里靠近泡沫板按 F：推着板、把纸人一起渡到对岸（B 码头）。"
 		if not wood_at_b:
-			return "纸人已经过了：木人从水里游到 B 这头爬上来；金属人在缸底跳上缸沿。三只都到 B 码头。"
+			return "纸人已经过了：木人从水里游到 B 这头爬上来；金属人沿着缸里的两级台阶爬出缸。三只都到 B 码头。"
 		if screen_state == "on":
-			return "三只跳上窗台：切金属人（3）→ 靠近纱窗，他会被磁条吸住。"
+			return "窗台还差半级：B 码头边有个小箱子 → 踩着它跳上窗台。切金属人（3）→ 靠近纱窗，他会被磁条吸住。"
 		if screen_state == "attached":
 			return "切木人（2）→ 走到被吸住的金属人旁边按 F，把他拉下来——整片纱窗会跟着塌掉。"
 		if not window_open:
@@ -3030,7 +3072,7 @@ func _build_room3() -> void:
 	_add_box(_lvl, Vector3(0, -0.225, 0), Vector3(12.0, 0.45, 3.2), Color(1, 1, 1), true, "DeskTop3", true, 0.0, 1.0, "tex_wood_floor", Vector2(2.2, 0.5))
 	_add_box(_lvl, Vector3(0, -0.78, 1.68), Vector3(12.0, 0.66, 0.1), wood, false, "DeskApron3")
 	_add_box(_lvl, Vector3(-5.5, -1.9, 1.1), Vector3(0.3, 2.4, 0.3), wood, false, "DeskLeg3L")
-	_add_box(_lvl, Vector3(5.5, -1.9, 1.1), Vector3(0.3, 2.4, 0.3), wood, false, "DeskLeg3R")
+	_add_box(_lvl, Vector3(5.5, -1.9, 0.85), Vector3(0.3, 2.4, 0.3), wood, false, "DeskLeg3R")
 	_add_box(_lvl, Vector3(0, 0.7, -1.78), Vector3(12.0, 1.4, 0.3), Color(0.6, 0.45, 0.3), false, "BookWall3")
 	var bcols := [Color(0.72, 0.30, 0.26), Color(0.30, 0.45, 0.62), Color(0.80, 0.66, 0.30), Color(0.35, 0.52, 0.36), Color(0.62, 0.40, 0.58), Color(0.78, 0.55, 0.34)]
 	for i in range(6):
@@ -3050,8 +3092,6 @@ func _build_room3() -> void:
 	_add_box(_lvl, Vector3(1.2, L3_FLOOR_Y + 0.045, 4.9), Vector3(7.2, 0.012, 0.5), Color(0.97, 0.84, 0.66), false, "Rug3Stripe2")
 	_add_box(_lvl, Vector3(-4.6, L3_FLOOR_Y + 0.75, 2.6), Vector3(2.4, 1.5, 2.4), Color(0.62, 0.48, 0.34), true, "ToyBox3")
 	_add_box(_lvl, Vector3(-4.6, L3_FLOOR_Y + 1.52, 2.6), Vector3(2.6, 0.08, 2.6), Color(0.86, 0.74, 0.52), false, "ToyBox3Lid")
-	_add_box(_lvl, Vector3(5.6, L3_FLOOR_Y + 0.22, 3.2), Vector3(0.44, 0.44, 0.44), Color(0.86, 0.36, 0.32), true, "Block3A")
-	_add_box(_lvl, Vector3(6.25, L3_FLOOR_Y + 0.18, 2.5), Vector3(0.36, 0.36, 0.36), Color(0.35, 0.55, 0.72), true, "Block3B")
 	_add_box(_lvl, Vector3(3.3, L3_FLOOR_Y + 0.25, 1.3), Vector3(0.5, 0.5, 0.5), Color(0.78, 0.42, 0.30), true, "Ball3", false)
 	var ball := MeshInstance3D.new()
 	ball.name = "Ball3Mesh"
@@ -3065,12 +3105,22 @@ func _build_room3() -> void:
 	_add_box(_lvl, Vector3(2.4, L3_FLOOR_Y + 0.08, 3.1), Vector3(0.86, 0.16, 0.36), Color(0.42, 0.46, 0.56), true, "Slipper3A")
 	_add_box(_lvl, Vector3(1.5, L3_FLOOR_Y + 0.08, 2.8), Vector3(0.86, 0.16, 0.36), Color(0.42, 0.46, 0.56), true, "Slipper3B")
 	_add_box(_lvl, Vector3(5.0, L3_FLOOR_Y + 0.05, 4.9), Vector3(1.0, 0.1, 0.8), Color(0.86, 0.72, 0.42), true, "PictureBook3")
-	# ---- 上柜台的三级台阶：矮脚凳 → 一摞绘本 → 柜台面 ----
-	_add_box(_lvl, Vector3(L3_STOOL_POS.x, (L3_STOOL_POS.y + L3_FLOOR_Y) * 0.5, L3_STOOL_POS.z), Vector3(1.5, L3_STOOL_POS.y - L3_FLOOR_Y, 1.3), Color(0.74, 0.54, 0.36), true, "StepStool3")
-	_add_box(_lvl, Vector3(L3_STOOL_POS.x, L3_STOOL_POS.y + 0.04, L3_STOOL_POS.z), Vector3(1.4, 0.08, 1.2), Color(0.90, 0.46, 0.36), false, "StepStool3Cushion")
-	_add_box(_lvl, Vector3(L3_BOOKS_POS.x, (L3_BOOKS_POS.y + L3_FLOOR_Y) * 0.5, L3_BOOKS_POS.z), Vector3(1.3, L3_BOOKS_POS.y - L3_FLOOR_Y, 0.62), Color(0.42, 0.52, 0.68), true, "BookStack3")
+	# ---- 上柜台阶（每级 0.30）：地上推来的三块积木（第 1-3 级）→ 绘本摞（第 4 级）→ 矮脚凳（第 5 级）→ 柜台面 ----
+	_add_box(_lvl, Vector3(L3_BOOKS_POS.x, (L3_BOOKS_POS.y + L3_FLOOR_Y) * 0.5, L3_BOOKS_POS.z), Vector3(0.48, L3_BOOKS_POS.y - L3_FLOOR_Y, 1.05), Color(0.42, 0.52, 0.68), true, "BookStack3")
+	for i in range(4):
+		_add_box(_lvl, Vector3(L3_BOOKS_POS.x, L3_BOOKS_POS.y - 0.03 - 0.30 * float(i), L3_BOOKS_POS.z + 0.02 * float(i) - 0.03), Vector3(0.44, 0.05, 1.0), Color(0.93, 0.90, 0.82), false, "BookStack3Sec%d" % i)
+	_add_box(_lvl, Vector3(L3_STOOL_POS.x, (L3_STOOL_POS.y + L3_FLOOR_Y) * 0.5, L3_STOOL_POS.z), Vector3(0.52, L3_STOOL_POS.y - L3_FLOOR_Y, 1.2), Color(0.74, 0.54, 0.36), true, "StepStool3")
+	_add_box(_lvl, Vector3(L3_STOOL_POS.x, L3_STOOL_POS.y + 0.03, L3_STOOL_POS.z), Vector3(0.48, 0.06, 1.14), Color(0.90, 0.46, 0.36), false, "StepStool3Cushion")
+	# ---- 地上散落的三块积木（高低不同；只有金属人推得动 → 推到柜前排成头三级台阶）----
+	_l3_blocks = []
+	var bcols3 := [Color(0.86, 0.36, 0.32), Color(0.35, 0.55, 0.72), Color(0.93, 0.76, 0.30)]
+	var bhome3 := [Vector3(6.9, 0.0, 3.4), Vector3(4.3, 0.0, 3.6), Vector3(2.4, 0.0, 2.2)]
 	for i in range(3):
-		_add_box(_lvl, Vector3(L3_BOOKS_POS.x + 0.02 * float(i) - 0.03, L3_FLOOR_Y + 0.22 + float(i) * 0.42, L3_BOOKS_POS.z), Vector3(1.22, 0.06, 0.58), Color(0.93, 0.90, 0.82), false, "BookStack3Sec%d" % i)
+		var bh: float = float(L3_BLOCK_H[i])
+		var bpos := Vector3(bhome3[i].x, L3_FLOOR_Y + bh * 0.5, bhome3[i].z)
+		var bnd: Node3D = _add_box(_lvl, bpos, Vector3(0.62, bh, 0.62), bcols3[i], true, "PushBlock3%d" % i)
+		_add_box(bnd, Vector3(0.0, bh * 0.5 - 0.025, 0.0), Vector3(0.56, 0.05, 0.56), Color(0.96, 0.93, 0.84), false, "PushBlock3%dCap" % i)
+		_l3_blocks.append({"node": bnd, "h": bh, "half": L3_BLOCK_HALF})
 	# ---- 鱼缸柜（沿右墙；台面 y=−0.9）----
 	var cabc := Color(0.55, 0.62, 0.58)
 	_add_box(_lvl, Vector3(9.8, -2.225, 3.3), Vector3(1.6, 0.95, 4.6), Color(0.46, 0.40, 0.31), true, "CabBody3Low")      # 从地板到缸底 −1.75（z 1.0..5.6）
@@ -3080,8 +3130,10 @@ func _build_room3() -> void:
 	_add_box(_lvl, Vector3(10.55, -1.325, 3.1), Vector3(0.1, 0.85, 3.0), cabc, true, "TankWall3B", false)
 	_add_glass(_lvl, Vector3(9.02, -1.325, 3.1), Vector3(0.06, 0.8, 2.9), "TankGlass3F", 0.24)
 	_add_glass(_lvl, Vector3(10.52, -1.325, 3.1), Vector3(0.06, 0.8, 2.9), "TankGlass3B", 0.24)
-	_add_box(_lvl, Vector3(10.8, -1.8, 3.3), Vector3(0.4, 1.8, 4.6), Color(0.43, 0.37, 0.29), true, "CabGap3")         # 柜与墙之间填实
+	_add_box(_lvl, Vector3(10.9, -1.8, 3.3), Vector3(0.2, 1.8, 4.6), Color(0.43, 0.37, 0.29), true, "CabGap3")         # 柜与墙之间填实（只留 0.2 窄台）
+	_add_box(_lvl, Vector3(10.7, -1.8, 3.3), Vector3(0.2, 1.8, 4.6), Color(0.50, 0.55, 0.50), true, "CabBackFill3")    # 再填一块：把柜后那条窄台收窄到 0.2
 	_add_box(_lvl, Vector3(10.75, -0.55, 4.9), Vector3(0.5, 0.7, 1.4), Color(0.90, 0.87, 0.80), true, "WindowSill3")
+	_add_box(_lvl, L3_SILLBOX_POS, Vector3(0.55, 0.35, 0.5), Color(0.78, 0.62, 0.44), true, "SillBox3")                  # B 码头 → 窗台 的半级（顶 −0.55）
 	# 缸内：砂 / 水 / 水面 / 沉木 / 水草 / 出水台阶 / 滤筒 / 气泡 / 鱼
 	_add_box(_lvl, Vector3(9.8, -1.72, 3.1), Vector3(1.34, 0.06, 2.9), Color(0.88, 0.82, 0.66), false, "TankSand3")
 	_add_box(_lvl, Vector3(9.8, -1.40, 3.1), Vector3(1.38, 0.68, 2.94), Color(0.34, 0.70, 0.86), false, "TankWater3", true, 0.0, 0.28)
@@ -3089,7 +3141,8 @@ func _build_room3() -> void:
 	_add_box(_lvl, Vector3(9.45, -1.60, 3.35), Vector3(1.0, 0.26, 0.28), Color(0.40, 0.29, 0.20), false, "TankDriftwood3")
 	for i in range(3):
 		_add_box(_lvl, Vector3(10.28, -1.52, 3.75 + float(i) * 0.22), Vector3(0.06, 0.5 + 0.06 * float(i), 0.06), Color(0.32, 0.58, 0.34), false, "TankWeed3_%d" % i)
-	_add_box(_lvl, Vector3(9.8, -1.50, 4.50), Vector3(1.0, 0.5, 0.16), Color(0.60, 0.60, 0.56), true, "TankStep3")      # 出水台阶（顶 −1.25）
+	_add_box(_lvl, Vector3(9.8, -1.60, 4.12), Vector3(1.0, 0.30, 0.26), Color(0.60, 0.60, 0.56), true, "TankStep3A")    # 出水台阶①（顶 −1.45）
+	_add_box(_lvl, Vector3(9.8, -1.45, 4.42), Vector3(1.0, 0.60, 0.24), Color(0.60, 0.60, 0.56), true, "TankStep3B")    # 出水台阶②（顶 −1.15）
 	_pump = _add_box(_lvl, L3_PUMP_POS, Vector3(0.34, 0.32, 0.34), Color(0.22, 0.24, 0.28), false, "Pump3")
 	_add_box(_pump, Vector3(0.0, 0.2, 0.0), Vector3(0.12, 0.08, 0.12), Color(0.95, 0.80, 0.30), false, "PumpSwitch3")
 	_bubbles = CPUParticles3D.new()
@@ -3233,6 +3286,9 @@ func _check_l3(delta: float) -> void:
 		_paper_wet_cd = maxf(0.0, _paper_wet_cd - delta)
 	if busy:
 		return
+	_l3_push_blocks(delta)
+	if _ledge_snd_cd > 0.0:
+		_ledge_snd_cd -= delta
 	var metal = chars.get(3)
 	for k in [1, 2, 3]:
 		var c = chars.get(k)
@@ -3246,15 +3302,17 @@ func _check_l3(delta: float) -> void:
 				_paper_wet_cd = 2.0
 				_l3_paper_wet(c)
 		elif k == 2:
-			if below and c.velocity.y <= 0.05:
+			# 站在缸里台阶上 / 缸底就不算「浮着」（否则会被 water_y 拽下去）
+			if below and c.velocity.y <= 0.05 and not c.is_on_floor():
 				c.in_water = true
 				c.water_y = L3_WATER_Y - 0.42
 			else:
 				c.in_water = false
 		else:
-			if below and c.velocity.y <= 0.05:
+			# 金属人：沉底（water_y < −900 是「不浮、自己沉」的暗号；这样缸里的台阶能接住他）
+			if below and c.velocity.y <= 0.05 and not c.is_on_floor():
 				c.in_water = true
-				c.water_y = L3_TANK_BOTTOM + 0.05
+				c.water_y = -1000.0
 			else:
 				c.in_water = false
 		if c.position.y < -3.6:
@@ -3262,19 +3320,129 @@ func _check_l3(delta: float) -> void:
 			c.velocity = Vector3.ZERO
 			c.in_water = false
 			_toast("%s掉下去了——回到椅子上" % c.char_name, 1.8)
+		# 鱼缸边沿太窄：站上去就打滑，一点点被推下水（想从边沿「绕过鱼缸」很容易掉进水里）
+		var ldir: float = _l3_ledge_dir(c.position)
+		if ldir == 0.0:
+			_ledge_t[k] = 0.0
+		else:
+			_ledge_t[k] = float(_ledge_t.get(k, 0.0)) + delta
+			if float(_ledge_t[k]) >= 0.20:
+				_ledge_t[k] = 0.0
+				c.position.x += ldir * 0.16
+				if _ledge_snd_cd <= 0.0:
+					_ledge_snd_cd = 0.45
+					audio.play("slip", 1.15, -10.0)
+					_toast("鱼缸边沿太窄了，站不稳——会滑下去", 1.8)
+	# 记下纸人「上一次站稳的干地方」：一沾水就送回这儿（绝不会送过对岸）
+	var pp = chars.get(1)
+	if pp != null and not pp.frozen and pp.is_on_floor() and _l3_safe_dry(pp.position) and pp.position.y > L3_FLOOR_Y + 0.02:
+		_paper_dry_pos = pp.position
 	# 金属人一靠近还吸着的纱窗 → 被吸住
 	if screen_state == "on" and metal != null and not won and not metal.frozen:
 		if metal.position.y > L3_SILL_Y - 0.2 and metal.position.x > 10.3 and _in_zone_xy(metal.position, L3_SCREEN_POS, 0.95):
 			_l3_snap_metal(metal)
 
-## 纸人落水：湿了 → 送回最近的码头
+## 纸人落水：湿了 → 送回「起跳点」（上一次站稳的干地方，绝不是对岸）
 func _l3_paper_wet(c) -> void:
 	audio.play("slip", 1.25, -4.0)
-	var to_b: bool = c.position.z > 3.1
-	c.position = L3_B_DOCK if to_b else L3_A_DOCK
+	c.position = _paper_dry_pos
 	c.velocity = Vector3.ZERO
 	c.in_water = false
-	_toast("纸人一沾水就软了——快离开水", 2.4)
+	_toast("纸人一沾水就软了——回到刚才站稳的地方", 2.4)
+
+# ---------- 第三关：可推积木 / 鱼缸薄边沿 ----------
+## 站在鱼缸窄边沿上？返回该往哪边滑（+1 往 +x 掉进缸里，−1 往 −x 掉进缸里，0 = 不在边沿上）
+func _l3_ledge_dir(p: Vector3) -> float:
+	if p.y < -1.04 or p.y > -0.76:
+		return 0.0
+	if p.x > 8.97 and p.x < 9.34 and p.z > 1.62 and p.z < 4.60:      # 缸前那条 0.1 宽的薄沿（含踩在沿边外探的部分）
+		return 1.0
+	if p.x > 10.64 and p.x < 11.02 and p.z > 0.96 and p.z < 4.20:    # 缸后靠墙那条 0.2 宽的窄台
+		return -1.0
+	return 0.0
+
+## 纸人站着的地方是不是「稳当的干地」（不在缸口 / 薄边沿 / 缸后窄台那一带）
+func _l3_safe_dry(p: Vector3) -> bool:
+	if _l3_ledge_dir(p) != 0.0:
+		return false
+	if p.x > 8.97 and p.x < 11.02 and p.z > 1.58 and p.z < 4.62:
+		return false
+	return true
+
+## 积木能不能挪到 np（别出房间、别撞进别的东西里）
+func _l3_block_free(np: Vector3, half: float, self_node: Node3D) -> bool:
+	if np.x - half < -10.4 or np.x + half > 8.97 or np.z - half < -1.85 or np.z + half > 9.5:
+		return false
+	var r: Rect2 = Rect2(np.x - half, np.z - half, half * 2.0, half * 2.0)
+	for sr in L3_BLOCK_SOLIDS:
+		if r.intersects(sr):
+			return false
+	for b in _l3_blocks:
+		var nd: Node3D = b["node"]
+		if nd == self_node or nd == null:
+			continue
+		var h2: float = float(b["half"])
+		if r.intersects(Rect2(nd.position.x - h2, nd.position.z - h2, h2 * 2.0, h2 * 2.0)):
+			return false
+	return true
+
+## 推积木：只有金属人推得动（纸人/木人撞上去只提示「推不动」）
+func _l3_push_blocks(delta: float) -> void:
+	if _l3_push_hint_cd > 0.0:
+		_l3_push_hint_cd = maxf(0.0, _l3_push_hint_cd - delta)
+	if _l3_blocks.is_empty():
+		return
+	for k in [1, 2]:
+		var c = chars.get(k)
+		if c == null or c.frozen:
+			continue
+		var v0: Vector3 = c.move_dir
+		if v0.length() < 0.2 or absf(c.position.y - L3_FLOOR_Y) > 0.15:
+			continue
+		for b in _l3_blocks:
+			var nd0: Node3D = b["node"]
+			var h0: float = float(b["half"])
+			var to0 := Vector3(nd0.position.x - c.position.x, 0.0, nd0.position.z - c.position.z)
+			if to0.length() > 0.30 + h0 + 0.14:
+				continue
+			if to0.normalized().dot(v0.normalized()) < 0.55:
+				continue
+			if _l3_push_hint_cd <= 0.0:
+				_l3_push_hint_cd = 4.0
+				_toast("积木纹丝不动——%s推不动，得靠金属人" % c.char_name, 2.2)
+			break
+	var metal = chars.get(3)
+	if metal == null or metal.frozen:
+		return
+	var mv: Vector3 = metal.move_dir
+	if mv.length() < 0.2 or absf(metal.position.y - L3_FLOOR_Y) > 0.15:
+		return
+	var mdir: Vector3 = mv.normalized()
+	for b in _l3_blocks:
+		var node: Node3D = b["node"]
+		var half: float = float(b["half"])
+		var to_b := Vector3(node.position.x - metal.position.x, 0.0, node.position.z - metal.position.z)
+		if to_b.length() > 0.34 + half + 0.14:
+			continue
+		if to_b.normalized().dot(mdir) < 0.55:
+			continue
+		var step: Vector3 = mdir * metal.move_speed * delta
+		var np: Vector3 = node.position + step
+		if _l3_block_free(np, half, node):
+			node.position.x = np.x
+			node.position.z = np.z
+
+## 三级积木台阶是不是已经搭到了柜前（给提示用；宽松判定：三块都落在柜前那一带）
+func _l3_stairs_built() -> bool:
+	if _l3_blocks.size() < 3:
+		return false
+	for b in _l3_blocks:
+		var nd: Node3D = b["node"]
+		if nd == null:
+			return false
+		if nd.position.x < 5.6 or nd.position.x > 8.4 or nd.position.z < 0.8 or nd.position.z > 2.2:
+			return false
+	return true
 
 ## 金属人被纱窗的磁条吸住
 func _l3_snap_metal(c) -> void:
