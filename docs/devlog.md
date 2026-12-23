@@ -545,3 +545,12 @@
 
 **验证**：`tests/test_l3.gd` 扩到 **96 项**（新增：三块积木与高度、推不动→提示、金属人推得动、推到柜前就停、摆到位 stairs_built、金属人实跳 6 级台阶每级 +≥0.25、纸人也跳得上、纸人落水回 A 码头而不是 B、薄沿识别+打滑落水回码头、缸后窄台也算边沿、缸内两级台阶实跳、读档恢复积木位置；改：台阶高度断言 ≤0.30/≤0.35、金属人跳跃高度 0.41 > 0.30、木人浮/金属人沉落点、字形追加新词）。全量回归 m0 78 / l2 64 / l3 96 / glow 52 / touch 56 / menu 56 / gestures 23 / keys 36 / input PASS。字体子集 1008 → **1032** 字（新增 散窄想丝 等）。
 **截图**：`l3b_0_start`（开局·散落的积木）/ `l3b_1_stairs`（积木→绘本→矮脚凳→柜台面，近景）/ `l3b_2_stairs_wide`（宽景）/ `l3b_3_tank_steps`（缸底两级台阶）/ `l3b_4_blocks_scattered`（散落积木近景）→ 拼图 `s26_l3fix_sheet.png`（已挂 Notion）。
+
+## 2026-12-23 · 阶段 27：积木提示只说现象 + 每版都出 macOS 本地包
+
+1. **提示不点名**：推積木撞不动时原来是「积木纹丝不动——%s推不动，得靠金属人」，把答案（金属人）直接说出来了。改成只说现象「**积木纹丝不动**」（toast 2.0 秒）；谁推得动留给玩家自己试（三只切换本来就是一键）。
+2. **macOS 本地包**：新增 `export_presets.cfg` 的 `[preset.1] name="macOS"`（universal：arm64 + x86_64；bundle id `com.ukifubye.paperwoodmetal`；ad-hoc 签名 `codesign/codesign=1`；distribution_type=0）。godot 要求 arm64 导出必须开 ETC2/ASTC 纹理导入 → `project.godot` 的 `[rendering]` 加 `textures/vram_compression/import_etc2_astc=true`（Web 导出不受影响）。
+   导出：`godot --headless --path . --export-release "macOS" build/mac/PaperWoodMetal.app` → 可执行文件 `Contents/MacOS/玩具人出逃记`（170 MB，pck 内嵌）→ `ditto -c -k --sequesterRsrc --keepParent PaperWoodMetal.app ../paper-wood-metal-macos.zip` → 拷到 `~/Desktop/Paperman/paper-wood-metal-macos.zip`（67.5 MB）。
+   `scripts/release_all.sh` 一条命令出齐 Web + macOS 两个包并拷桌面（以后每版都跑这个）。本机启动验证：直接跑 .app 里的可执行文件，8 秒无报错退出码正常。ad-hoc 签名 → 第一次打开若被 Gatekeeper 拦（只有从网上下载才会带隔离属性），右键 → 打开 即可。
+
+**验证**：test_l3 96（推积木两条断言改成 `last_toast == "积木纹丝不动"`）、test_glow 52 通过；Web 重新导出 + zip + 拷桌面；macOS zip 拷桌面；devlog 本段；README 加 macOS 构建/发布命令。

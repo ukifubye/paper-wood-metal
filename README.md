@@ -6,7 +6,7 @@
 当前进度：**三关** —— ① 玩具箱「一扇门·三把锁」→ ② 书桌「电与风」→ ③ 屋里「鱼缸 · 窗」（夜里，磁吸纱窗翻窗出屋）。三只主角 Tripo GLB + 程序化动效 + 轨道相机（Magic_Machines 手感）+ 全套合成音效/BGM + 美术氛围 + 触屏全适配 + 存档/改键 + **靠近可互动物提示（轮廓高亮 + 互动键发光）**。
 
 - 设计稿：`docs/design-v0.2.md` · 开发日志：`docs/devlog.md`
-- 引擎：Godot 4.7.2（GDScript，GL Compatibility，可导出 Web）
+- 引擎：Godot 4.7.2（GDScript，GL Compatibility，可导出 Web + macOS `.app`）
 - 已验证：逻辑测试 第一关 78/78 ✅ + 第二关 64/64 ✅ + **第三关 96/96 ✅** + **互动提示 52/52 ✅** + 触屏 UI 56/56 ✅ + 菜单/存档/字形/角色栏/提示牌 56/56 ✅ + 触屏手势 23/23 ✅ + 操作设置/键帽条 36/36 ✅ · 输入链路（含相机相对）✅ · 相机（Q/E 旋转 / 拖动 / 平移 / 滚轮+双指缩放 / C 全局↔跟随 / V 复位）✅ · 音效（11 SFX + BGM）✅ · 美术氛围 ✅ · Web 导出 ✅ · GitHub Pages 上线 ✅
 
 ## 运行
@@ -28,6 +28,12 @@ godot --path . --resolution 900x900  --script res://tests/capture_chars.gd -- "$
 # Web 导出 + 本地预览
 godot --headless --path . --export-release "Web" build/web/index.html
 cd build/web && python3 -m http.server 8765   # 打开 http://localhost:8765/index.html
+
+# macOS 本地版（.app，universal：arm64 + x86_64，ad-hoc 签名）+ 压缩包 → ~/Desktop/Paperman/
+godot --headless --path . --export-release "macOS" build/mac/PaperWoodMetal.app
+cd build/mac && rm -f ../paper-wood-metal-macos.zip && ditto -c -k --sequesterRsrc --keepParent PaperWoodMetal.app ../paper-wood-metal-macos.zip
+cp ../paper-wood-metal-macos.zip ~/Desktop/Paperman/paper-wood-metal-macos.zip
+# 日常发布一条命令：scripts/release_all.sh（Web 导出 + zip + macOS 导出 + zip + 拷桌面）
 ```
 
 ## 操作
@@ -115,7 +121,7 @@ cd build/web && python3 -m http.server 8765   # 打开 http://localhost:8765/ind
 
 1. **试门**：任何一只走到左墙的房门前按 F → 「把手太高拧不动——门底也被门垫塞死了」。
 2. 从椅子跳下到地板，穿过地毯（玩具箱、皮球、拖鞋、地上的绘本都是地板上的小地形）。
-3. **上柜台面（柜台面离地 1.8，一共 6 级、每级 0.30）**：地上散着**三块高低不同的积木**（0.30 / 0.60 / 0.90，红蓝黄）——**只有金属人推得动**（纸人/木人撞上去「积木纹丝不动——推不动，得靠金属人」）。切金属人把三块积木推到柜子跟前，**排成由低到高的一列台阶**（矮的在外、高的靠里）→ 再上**绘本摞**（顶 1.20）→ **矮脚凳**（顶 1.50）→ **柜台面**（−0.90）。三只都跳得上去：金属人跳跃 0.41（> 最小方块 0.30）、木人 0.64、纸人 0.78。
+3. **上柜台面（柜台面离地 1.8，一共 6 级、每级 0.30）**：地上散着**三块高低不同的积木**（0.30 / 0.60 / 0.90，红蓝黄）——**只有金属人推得动**（纸人/木人撞上去只有一句「积木纹丝不动」，不点名谁推得动）。切金属人把三块积木推到柜子跟前，**排成由低到高的一列台阶**（矮的在外、高的靠里）→ 再上**绘本摞**（顶 1.20）→ **矮脚凳**（顶 1.50）→ **柜台面**（−0.90）。三只都跳得上去：金属人跳跃 0.41（> 最小方块 0.30）、木人 0.64、纸人 0.78。
 4. **鱼缸**：柜台上嵌着一口 3 米长的缸（缸底 −1.75 / 水面 −1.05 / 台面 −0.9），水泵在转、水在流、泡沫板被顶在缸中段。
    - **金属人**跳进缸口 → 沉到缸底 → 走到滤筒旁按 F **关水泵**（水静了板才推得动）。
    - **木人**下水 → **浮在水面**（只露上半身）→ 靠近泡沫板按 F 把板推到自己这头的 A 码头。

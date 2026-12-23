@@ -3409,7 +3409,7 @@ func _l3_push_blocks(delta: float) -> void:
 				continue
 			if _l3_push_hint_cd <= 0.0:
 				_l3_push_hint_cd = 4.0
-				_toast("积木纹丝不动——%s推不动，得靠金属人" % c.char_name, 2.2)
+				_toast("积木纹丝不动", 2.0)
 			break
 	var metal = chars.get(3)
 	if metal == null or metal.frozen:

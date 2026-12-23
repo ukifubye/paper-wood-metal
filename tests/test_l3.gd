@@ -148,7 +148,7 @@ func _run() -> void:
 	await _phys(28)
 	InputState.move = Vector2.ZERO
 	await _phys(4)
-	_ok(blk0.position.distance_to(bp) < 0.01 and main.last_toast.find("推不动") >= 0, "纸人推积木：纹丝不动「%s」" % main.last_toast)
+	_ok(blk0.position.distance_to(bp) < 0.01 and main.last_toast == "积木纹丝不动", "纸人推积木：只提示「%s」（不点名金属人）" % main.last_toast)
 	main._l3_push_hint_cd = 0.0
 	main.set_active(2, true)
 	wood.position = Vector3(bp.x - 0.31 - 0.30 - 0.04, MainScript.L3_FLOOR_Y + 0.02, bp.z)
@@ -158,7 +158,7 @@ func _run() -> void:
 	await _phys(28)
 	InputState.move = Vector2.ZERO
 	await _phys(4)
-	_ok(blk0.position.distance_to(bp) < 0.01 and main.last_toast.find("金属人") >= 0, "木人推积木：也推不动——提示得靠金属人「%s」" % main.last_toast)
+	_ok(blk0.position.distance_to(bp) < 0.01 and main.last_toast == "积木纹丝不动", "木人推积木：同样只提示「%s」" % main.last_toast)
 	main.set_active(3, true)
 	metal.position = Vector3(bp.x - 0.31 - 0.34 - 0.04, MainScript.L3_FLOOR_Y + 0.02, bp.z)
 	metal.velocity = Vector3.ZERO
