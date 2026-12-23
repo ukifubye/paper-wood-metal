@@ -184,7 +184,8 @@ func _run() -> void:
 	var zz: float = MainScript.L3_STAIR_Z
 	var step_ok := true
 	var step_msg := ""
-	for st in [[Vector3(5.62, -2.70, zz), "地→低"], [Vector3(6.32, -2.40, zz), "低→中"], [Vector3(6.95, -2.10, zz), "中→高"], [Vector3(7.58, -1.80, zz), "高→绘本"], [Vector3(8.13, -1.50, zz), "绘本→凳"], [Vector3(8.74, -1.20, zz), "凳→柜"]]:
+	# 起点要留出余量：金属人半径 0.34 > 半块宽 0.31，站在一块的顶面时中心不能贴着下一级的立面
+	for st in [[Vector3(5.62, -2.70, zz), "地→低"], [Vector3(6.15, -2.40, zz), "低→中"], [Vector3(6.80, -2.10, zz), "中→高"], [Vector3(7.42, -1.80, zz), "高→绘本"], [Vector3(8.00, -1.50, zz), "绘本→凳"], [Vector3(8.60, -1.20, zz), "凳→柜"]]:
 		var dy: float = await _hop(main, 3, st[0], Vector2(1, 0))
 		if dy < 0.25:
 			step_ok = false

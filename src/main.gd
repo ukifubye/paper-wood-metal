@@ -175,7 +175,6 @@ var _rattle_cd: float = 0.0
 var _latch_warned: bool = false
 var _light_cd: float = 0.0
 var _light_prev: Dictionary = {1: false, 2: false}
-var _toast_left: float = 0.0
 var _toast_show: bool = false
 var _toast_hold: float = 0.0
 var _toast_fade: float = 0.0
@@ -300,7 +299,6 @@ func _reset_level_state() -> void:
 	latch_open = false
 	gate_propped = false
 	last_toast = ""
-	_toast_left = 0.0
 	_toast_show = false
 	_toast_fade = 0.0
 	_toast_hold = 0.0
@@ -1413,29 +1411,29 @@ func _menu_save() -> void:
 	if pause_open:
 		toggle_pause()
 	if ok:
-		_toast("已保存进度（保存在这台设备上）", 2.2)
+		_toast("已保存进度（保存在这台设备上）")
 	else:
-		_toast("保存失败：写不了存档", 2.2)
+		_toast("保存失败：写不了存档")
 
 func _menu_load() -> void:
 	if not has_save():
 		if pause_open:
 			toggle_pause()
-		_toast("还没有存档——先「保存游戏」", 2.2)
+		_toast("还没有存档——先「保存游戏」")
 		return
 	if pause_open:
 		toggle_pause()
 	if load_game():
-		_toast("已载入存档", 1.8)
+		_toast("已载入存档")
 	else:
-		_toast("读档失败：存档损坏了", 2.2)
+		_toast("读档失败：存档损坏了")
 
 func _menu_quit() -> void:
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval("window.close()")            # 浏览器一般只允许脚本关自己开的页；关不掉就给个提示
 		if pause_open:
 			toggle_pause()
-		_toast("如果页面没关掉：可以直接关标签页。下次记得先「保存游戏」", 3.4)
+		_toast("如果页面没关掉：可以直接关标签页。下次记得先「保存游戏」")
 	else:
 		get_tree().quit()
 
@@ -1804,7 +1802,7 @@ func _check_plate() -> void:
 			_light_cd = 2.0
 			audio.play("plate", 1.35, -12.0)
 			_dip_plate()
-			_toast("%s太轻了——压力板只沉了一点点" % ("纸人" if k == 1 else "木人"), 2.2)
+			_toast("%s太轻了——压力板只沉了一点点" % ("纸人" if k == 1 else "木人"))
 		_light_prev[k] = onp
 	if on != plate_pressed:
 		plate_pressed = on
@@ -1849,7 +1847,7 @@ func _open_gate() -> void:
 	_gate_to(GATE_OPEN_DEG, 0.75)
 	if vine_grown and not gate_propped:
 		gate_propped = true
-		_toast("藤蔓缠住了门轴——门板落下去就不再弹回", 2.6)
+		_toast("藤蔓缠住了门轴——门板落下去就不再弹回")
 
 func _close_gate() -> void:
 	if not gate_open:
@@ -1857,7 +1855,7 @@ func _close_gate() -> void:
 	gate_open = false
 	audio.play("gate", 1.0, 0.0)
 	_gate_to(0.0, 0.3)
-	_toast("一松脚，门板就弹回去了", 2.2)
+	_toast("一松脚，门板就弹回去了")
 
 func _gate_rattle() -> void:
 	if gate_open or _rattle_cd > 0.0:
@@ -1871,18 +1869,18 @@ func _gate_rattle() -> void:
 	_gate_tweak.tween_property(_hinge, "rotation:z", 0.0, 0.12)
 	if not _latch_warned:
 		_latch_warned = true
-		_toast("门板只颤了一下——像是从门外被什么卡住了", 2.6)
+		_toast("门板只颤了一下——像是从门外被什么卡住了")
 
-## 屏幕底部的反馈牌：**不会被时间赶走**——一直留着，直到玩家做了「下一个动作」（再按方向/跳/互动/切人），
-## 或者撑到安全上限（secs × 4，至少 10 秒）自动淡出。只描述现象，不说解法。
-func _toast(text: String, secs: float = 2.2) -> void:
+## 屏幕底部的反馈牌：**只按「玩家的下一个动作」淡出**（方向/跳/互动/切人/重置；转镜头键不算）——
+## 不计时、没有兜底上限（原来那套 secs 秒数 + max(secs×4, 10) 的安全上限已删）。
+## 文案底线：只描述现象，不说解法。
+func _toast(text: String) -> void:
 	last_toast = text
 	if _toast_lbl == null:
 		return
 	_toast_show = true
 	_toast_fade = 0.0
 	_toast_hold = 0.30
-	_toast_left = maxf(secs * 4.0, 10.0)
 	_toast_prev_move = InputState.move.length() > 0.25 or InputState.jump_held
 	_toast_poke_seen = InputState.poke_seq
 	_toast_raw = text
@@ -1955,14 +1953,13 @@ func _toast_tick(delta: float) -> void:
 	if not _toast_show:
 		return
 	_toast_hold = maxf(0.0, _toast_hold - delta)
-	_toast_left -= delta
 	if _toast_fade <= 0.0 and _toast_hold <= 0.0:
 		# 玩家的下一个动作：触屏点了按钮/切了人（poke_seq）或摇杆/跳从「没按」变成「按下」
 		var mv: bool = InputState.move.length() > 0.25 or InputState.jump_held
 		var poked: bool = InputState.poke_seq != _toast_poke_seen
 		var fresh_move: bool = mv and not _toast_prev_move
 		_toast_prev_move = mv
-		if _toast_left <= 0.0 or poked or fresh_move:
+		if poked or fresh_move:
 			_toast_fade = TOAST_FADE
 	if _toast_fade > 0.0:
 		_toast_fade -= delta
@@ -2041,7 +2038,7 @@ func _try_paper(c) -> void:
 		var pxz := Vector2(c.position.x, c.position.z)
 		if pxz.distance_to(GAP_ANCHOR) <= 1.5:
 			if gate_open:
-				_toast("门已经开着，直接走出去就行", 2.0)
+				_toast("门已经开着，直接走出去就行")
 			else:
 				_try_crawl(c)
 		return
@@ -2118,7 +2115,7 @@ func _knock(c, msg: String) -> void:
 	c.frozen = true
 	c.velocity = Vector3.ZERO
 	audio.play("land", float(AudioScript.CHAR_PITCH.get(c.kind, 1.0)), -4.0)
-	_toast(msg, 2.0)
+	_toast(msg)
 	var from: Vector3 = c.position
 	var to: Vector3 = from + Vector3(-0.22, 0.0, 0.0)
 	_tween = create_tween()
@@ -2150,7 +2147,7 @@ func _on_latch_out() -> void:
 
 func _on_latch_done(c) -> void:
 	latch_open = true
-	_toast("插销拔掉了——门板不再被门框卡着", 2.6)
+	_toast("插销拔掉了——门板不再被门框卡着")
 	_on_action_done(c)
 
 func _grow_vine() -> void:
@@ -2161,10 +2158,10 @@ func _grow_vine() -> void:
 	_tween = create_tween()
 	_tween.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 	_tween.tween_property(_vine_root, "scale", Vector3.ONE, 0.7)
-	_toast("藤顺着门框爬上去，缠住了门轴", 2.4)
+	_toast("藤顺着门框爬上去，缠住了门轴")
 	if gate_open and not gate_propped:
 		gate_propped = true
-		_toast("藤蔓缠住了门轴——门板落下去就不再弹回", 2.6)
+		_toast("藤蔓缠住了门轴——门板落下去就不再弹回")
 
 func _on_action_done(c) -> void:
 	c.frozen = false
@@ -2539,7 +2536,7 @@ func _check_l2(delta: float) -> void:
 			continue
 		var inz: bool = fan_on and _in_wind(c2.position)
 		if inz and not bool(_wind_prev.get(k, false)):
-			_toast("%s太重了，风托不起来" % c2.char_name, 1.8)
+			_toast("%s太重了，风托不起来" % c2.char_name)
 		_wind_prev[k] = inz
 	# 掉出桌子 / 掉下椅子之外 → 回到出生点（无罚）
 	if not busy:
@@ -2551,7 +2548,7 @@ func _check_l2(delta: float) -> void:
 				c3.position = _spawn_of(k)
 				c3.velocity = Vector3.ZERO
 				c3.in_wind = false
-				_toast("%s掉下去了——回到桌上" % c3.char_name, 1.8)
+				_toast("%s掉下去了——回到桌上" % c3.char_name)
 
 # ---------- 第二关：互动 ----------
 ## 「此刻离当前角色最近、能按 F 的那一个机关」：返回 drawer/take/gap/plug/pot/vine 或 ""。
@@ -2594,7 +2591,7 @@ func _interact_l2(c) -> void:
 			_take_battery(c)
 		"gap":
 			if not battery_in:
-				_toast("线头凉凉的——什么反应都没有", 1.8)
+				_toast("线头凉凉的——什么反应都没有")
 			else:
 				_gap_action(c)
 		"plug":
@@ -2603,7 +2600,7 @@ func _interact_l2(c) -> void:
 			if c.kind == 2:
 				_grow_desk_vine()
 			else:
-				_toast("土没反应——好像只有木人认得它", 1.8)
+				_toast("土没反应——好像只有木人认得它")
 		"vine":
 			_vine_action(c)
 
@@ -2792,12 +2789,12 @@ func _grow_desk_vine() -> void:
 	_tween = create_tween()
 	_tween.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 	_tween.tween_property(_desk_vine, "scale", Vector3.ONE, 0.8)
-	_toast("盆栽的藤翻过桌沿，垂到了椅面上", 2.6)
+	_toast("盆栽的藤翻过桌沿，垂到了椅面上")
 
 func _vine_action(c) -> void:
 	match c.kind:
 		1:
-			_toast("这么细的藤，纸人抓不住——她一跳就飘了", 2.2)
+			_toast("这么细的藤，纸人抓不住——她一跳就飘了")
 		2:
 			_slide_vine(c)
 		_:
@@ -2875,7 +2872,7 @@ func _open_drawer() -> void:
 		_drawer_tray.visible = true
 	if _battery != null:
 		_battery.visible = true
-	_toast("抽屉被从里面顶开了——里面躺着一节电池", 2.6)
+	_toast("抽屉被从里面顶开了——里面躺着一节电池")
 
 func _take_battery(c) -> void:
 	if busy:
@@ -2884,7 +2881,7 @@ func _take_battery(c) -> void:
 	c.frozen = true
 	c.velocity = Vector3.ZERO
 	audio.play("plate", 1.15, -6.0)
-	_toast("咔哒——电池装进了电池盒", 2.2)
+	_toast("咔哒——电池装进了电池盒")
 	_tween = create_tween()
 	var target_local: Vector3 = L2_BATTERY_BOX_POS + Vector3(-0.14, 0.12, 0.0) - _drawer.position
 	_tween.tween_property(_battery, "position", target_local, 0.5).set_trans(Tween.TRANS_SINE)
@@ -2905,7 +2902,7 @@ func _gap_action(c) -> void:
 		3:
 			_conduct_metal(c)
 		2:
-			_toast("木人拿着它也没用——电过不去", 2.2)
+			_toast("木人拿着它也没用——电过不去")
 		_:
 			_shock_paper(c, "纸人一碰电就弹开了")
 
@@ -2928,7 +2925,7 @@ func _conduct_metal(c) -> void:
 		_fan_dust.emitting = true
 	if _wind_beam != null:
 		_wind_beam.visible = true
-	_toast("嗞啦——金属人把电接上了，风扇转起来了", 2.6)
+	_toast("嗞啦——金属人把电接上了，风扇转起来了")
 
 func _release_metal(c) -> void:
 	circuit_on = false
@@ -2946,7 +2943,7 @@ func _release_metal(c) -> void:
 		_fan_dust.emitting = false
 	if _wind_beam != null:
 		_wind_beam.visible = false
-	_toast("金属人松开手——风扇转不动了", 2.0)
+	_toast("金属人松开手——风扇转不动了")
 
 func _plug_action(c) -> void:
 	match c.kind:
@@ -2954,20 +2951,20 @@ func _plug_action(c) -> void:
 			_set_plugged(not plugged)
 			if plugged:
 				audio.play("plate", 1.1, -6.0)
-				_toast("插头插回去了——电线又带电了", 2.0)
+				_toast("插头插回去了——电线又带电了")
 			else:
 				audio.play("plate", 1.0, -4.0)
-				_toast("咔哒——插头拔下来了，电线不烫了", 2.2)
+				_toast("咔哒——插头拔下来了，电线不烫了")
 		1:
 			if plugged:
 				_shock_paper(c, "纸人一碰电就弹开了")
 			else:
-				_toast("插头太紧，纸人推不动", 1.6)
+				_toast("插头太紧，纸人推不动")
 		_:
 			if plugged:
 				_shock_metal(c, "电全跑到金属人身上了——他僵住了")
 			else:
-				_toast("没电——金属人碰它什么也不会发生", 1.8)
+				_toast("没电——金属人碰它什么也不会发生")
 
 func _set_plugged(v: bool) -> void:
 	plugged = v
@@ -2982,7 +2979,7 @@ func _shock_paper(c, msg: String) -> void:
 	if busy:
 		return
 	audio.play("shock", 1.35, -6.0)
-	_toast(msg, 2.0)
+	_toast(msg)
 	busy = true
 	c.frozen = true
 	c.velocity = Vector3.ZERO
@@ -2996,7 +2993,7 @@ func _shock_metal(c, msg: String) -> void:
 	if busy:
 		return
 	audio.play("shock", 0.8, -4.0)
-	_toast(msg, 2.2)
+	_toast(msg)
 	busy = true
 	c.frozen = true
 	c.velocity = Vector3.ZERO
@@ -3319,7 +3316,7 @@ func _check_l3(delta: float) -> void:
 			c.position = _spawn_of(k)
 			c.velocity = Vector3.ZERO
 			c.in_water = false
-			_toast("%s掉下去了——回到椅子上" % c.char_name, 1.8)
+			_toast("%s掉下去了——回到椅子上" % c.char_name)
 		# 鱼缸边沿太窄：站上去就打滑，一点点被推下水（想从边沿「绕过鱼缸」很容易掉进水里）
 		var ldir: float = _l3_ledge_dir(c.position)
 		if ldir == 0.0:
@@ -3332,7 +3329,7 @@ func _check_l3(delta: float) -> void:
 				if _ledge_snd_cd <= 0.0:
 					_ledge_snd_cd = 0.45
 					audio.play("slip", 1.15, -10.0)
-					_toast("鱼缸边沿太窄了，站不稳——会滑下去", 1.8)
+					_toast("鱼缸边沿太窄了，站不稳——会滑下去")
 	# 记下纸人「上一次站稳的干地方」：一沾水就送回这儿（绝不会送过对岸）
 	var pp = chars.get(1)
 	if pp != null and not pp.frozen and pp.is_on_floor() and _l3_safe_dry(pp.position) and pp.position.y > L3_FLOOR_Y + 0.02:
@@ -3348,7 +3345,7 @@ func _l3_paper_wet(c) -> void:
 	c.position = _paper_dry_pos
 	c.velocity = Vector3.ZERO
 	c.in_water = false
-	_toast("纸人一沾水就软了——回到刚才站稳的地方", 2.4)
+	_toast("纸人一沾水就软了——回到刚才站稳的地方")
 
 # ---------- 第三关：可推积木 / 鱼缸薄边沿 ----------
 ## 站在鱼缸窄边沿上？返回该往哪边滑（+1 往 +x 掉进缸里，−1 往 −x 掉进缸里，0 = 不在边沿上）
@@ -3409,7 +3406,7 @@ func _l3_push_blocks(delta: float) -> void:
 				continue
 			if _l3_push_hint_cd <= 0.0:
 				_l3_push_hint_cd = 4.0
-				_toast("积木纹丝不动", 2.0)
+				_toast("积木纹丝不动")
 			break
 	var metal = chars.get(3)
 	if metal == null or metal.frozen:
@@ -3461,7 +3458,7 @@ func _l3_snap_metal(c) -> void:
 func _l3_on_metal_stuck(c) -> void:
 	screen_state = "attached"
 	busy = false                                  # 他被吸住动不了（frozen），但玩家可以切人去拉他
-	_toast("金属人被纱窗的磁条吸住了，得有人拉他一把", 2.8)
+	_toast("金属人被纱窗的磁条吸住了，得有人拉他一把")
 
 ## 木人把被吸住的金属人拉下来 → 磁条脱开 → 纱窗整片塌掉
 func _l3_pull_metal(c) -> void:
@@ -3500,7 +3497,7 @@ func _l3_screen_fall(c) -> void:
 	tw.tween_callback(_l3_on_screen_fall.bind(c))
 
 func _l3_on_screen_fall(c) -> void:
-	_toast("磁条一松，整片纱窗塌了下来——月光照进来了", 2.8)
+	_toast("磁条一松，整片纱窗塌了下来——月光照进来了")
 	_on_action_done(c)
 	chars[3].frozen = false
 
@@ -3521,7 +3518,7 @@ func _l3_push_window(c) -> void:
 func _l3_on_window_open(c) -> void:
 	window_open = true
 	audio.play("gate", 0.9, -4.0)
-	_toast("窗扇滑开了——三只都翻出去，落到雨棚上", 2.6)
+	_toast("窗扇滑开了——三只都翻出去，落到雨棚上")
 	_on_action_done(c)
 
 ## 金属人在缸底按停水泵
@@ -3535,20 +3532,20 @@ func _l3_pump_off(c) -> void:
 	if _bubbles != null:
 		_bubbles.emitting = false
 	audio.play("plate", 0.85, -6.0)
-	_toast("水泵停了——水面静下来了", 2.2)
+	_toast("水泵停了——水面静下来了")
 	get_tree().create_timer(0.25).timeout.connect(_on_action_done.bind(c))
 
 ## 木人在水里推泡沫板
 func _l3_board_action(c) -> void:
 	if pump_on:
-		_toast("水流太急，板被顶住了——先把水泵关掉", 2.4)
+		_toast("水流太急，板被顶住了——先把水泵关掉")
 		return
 	var my_dock: String = "B" if c.position.z > 3.1 else "A"
 	if _paper_on_board():
 		_l3_ferry(c)
 		return
 	if board_dock == my_dock:
-		_toast("板已经在你这一头了——让纸人踩上去", 2.0)
+		_toast("板已经在你这一头了——让纸人踩上去")
 		return
 	var tz: float = L3_BOARD_Z_A if my_dock == "A" else L3_BOARD_Z_B
 	busy = true
@@ -3562,7 +3559,7 @@ func _l3_board_action(c) -> void:
 
 func _l3_board_docked(c, dock: String) -> void:
 	board_dock = dock
-	_toast("泡沫板靠到%s码头了——让纸人踩上去" % ("A" if dock == "A" else "B"), 2.2)
+	_toast("泡沫板靠到%s码头了——让纸人踩上去" % ("A" if dock == "A" else "B"))
 	_on_action_done(c)
 
 ## 摆渡：木人推着板、板载着纸人，一起滑到对岸的码头
@@ -3595,7 +3592,7 @@ func _l3_ferry_done(c, paper, dock: String) -> void:
 	board_dock = dock
 	paper.frozen = false
 	_on_action_done(c)
-	_toast("渡过去了——纸人下板，三只都到 B 码头这边", 2.6)
+	_toast("渡过去了——纸人下板，三只都到 B 码头这边")
 
 ## 第三关此刻离当前角色最近、能按 F 的机关
 func _l3_action_key(c) -> String:
@@ -3633,27 +3630,27 @@ func _interact_l3(c) -> void:
 	match _l3_action_key(c):
 		"door":
 			audio.play("gate", 0.7, -10.0)
-			_toast("把手太高拧不动——门底也被门垫塞死了", 2.6)
+			_toast("把手太高拧不动——门底也被门垫塞死了")
 		"pump":
 			if c.kind == 3:
 				_l3_pump_off(c)
 			else:
-				_toast("够不着——得沉到缸底才按得到", 2.0)
+				_toast("够不着——得沉到缸底才按得到")
 		"board":
 			if c.kind != 2:
 				if c.kind == 1:
-					_toast("纸人推不动——得让浮在水上的木人来", 2.2)
+					_toast("纸人推不动——得让浮在水上的木人来")
 				else:
-					_toast("金属人沉在缸底，够不着水面上的板", 2.2)
+					_toast("金属人沉在缸底，够不着水面上的板")
 			else:
 				_l3_board_action(c)
 		"screen_pull":
 			if c.kind == 2:
 				_l3_pull_metal(c)
 			elif c.kind == 1:
-				_toast("纸人力气太小，拉不动", 2.0)
+				_toast("纸人力气太小，拉不动")
 		"window":
 			if c.kind == 3:
 				_l3_push_window(c)
 			else:
-				_toast("窗轨太涩了，推不动", 2.0)
+				_toast("窗轨太涩了，推不动")

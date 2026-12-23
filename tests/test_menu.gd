@@ -211,7 +211,7 @@ func _run() -> void:
 	# ---------- 提示牌（toast）：够大够醒目、留在画面里直到下一个动作 ----------
 	main.goto_level(1)
 	await _frames(6)
-	main._toast("这是一条比较长的测试提示：看看它会不会超出屏幕、字号够不够大、能不能看清。", 2.0)
+	main._toast("这是一条比较长的测试提示：看看它会不会超出屏幕、字号够不够大、能不能看清。")
 	await _frames(2)
 	_ok(main._toast_show and main._toast_lbl.visible and main._toast_bg.visible, "提示牌出现（底牌 + 文字都可见）")
 	var tfs: int = main._toast_lbl.get_theme_font_size("font_size")
@@ -231,7 +231,7 @@ func _run() -> void:
 	for i in 4:
 		main._toast_tick(0.15)
 	_ok(not main._toast_show and not main._toast_lbl.visible and not main._toast_bg.visible, "淡出完 → 提示牌收起")
-	main._toast("再测一条", 2.0)
+	main._toast("再测一条")
 	await _frames(2)
 	main._toast_tick(0.4)
 	main.InputState.poke()
@@ -239,14 +239,14 @@ func _run() -> void:
 	_ok(main._toast_fade > 0.0, "触屏点了按钮（互动/跳/切人）→ 也算下一个动作，提示开始淡出")
 	for i in 4:
 		main._toast_tick(0.15)
-	main._toast("第三条", 2.0)
+	main._toast("第三条")
 	await _frames(2)
 	main._toast_tick(0.4)
 	main._toast_prev_move = true
 	main._toast_tick(0.1)
 	_ok(main._toast_fade <= 0.0, "一直按住摇杆/方向不放 → 不算新动作，提示不走")
 	# 相机操作（Q/E/Z/X/C/V）不算「下一个动作」：转镜头时提示不该消失
-	main._toast("第四条", 2.0)
+	main._toast("第四条")
 	await _frames(2)
 	main._toast_tick(0.4)
 	var qv := InputEventKey.new()
@@ -254,8 +254,17 @@ func _run() -> void:
 	qv.pressed = true
 	main._input(qv)
 	_ok(main._toast_fade <= 0.0, "按 E（转镜头）不算下一个动作 → 提示继续留着")
-	main._toast_tick(12.0)
-	_ok(not main._toast_show, "撑到安全上限（≈10 秒）也会自己淡出")
+	for i in 120:
+		main._toast_tick(0.5)
+	_ok(main._toast_show and main._toast_fade <= 0.0, "不做动作 → 干等 60 秒提示也还在（没有时间上限）")
+	var wv2 := InputEventKey.new()
+	wv2.keycode = KEY_W
+	wv2.pressed = true
+	main._input(wv2)
+	_ok(main._toast_fade > 0.0, "之后一有动作就淡出")
+	for i in 4:
+		main._toast_tick(0.15)
+	_ok(not main._toast_show, "淡出完收起")
 	main._toast_tick(0.4)
 
 	# ---------- 菜单：触屏字号放大 + 全屏显示在最底下且最大 ----------
@@ -272,7 +281,7 @@ func _run() -> void:
 	_ok(lower < fbtn.position.y, "全屏显示排在菜单最底下（其它按钮最低 y=%.0f < 全屏 %.0f）" % [lower, fbtn.position.y])
 	_ok(p2.size.y <= 720.0, "触屏菜单整体不超出 720 高（%.0f）" % p2.size.y)
 	_ok(fbtn.position.x >= 0.0 and fbtn.position.x + fbtn.size.x <= p2.size.x, "全屏显示那一行在面板宽度内")
-	main._toast("触屏字号", 2.0)
+	main._toast("触屏字号")
 	await _frames(2)
 	_ok(main._toast_lbl.get_theme_font_size("font_size") == 30, "触屏提示牌字号 30（%d）" % main._toast_lbl.get_theme_font_size("font_size"))
 	main.set_touch_mode(false)
