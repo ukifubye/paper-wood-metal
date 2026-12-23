@@ -225,7 +225,7 @@ func _run() -> void:
 	paper.position = Vector3(L2_POT_X, 0.0, L2_POT_Z)
 	await process_frame
 	main.try_interact()
-	_ok(not main.desk_vine and main.last_toast.find("木人") >= 0, "纸人碰盆栽 → 没反应「%s」" % main.last_toast)
+	_ok(not main.desk_vine and main.last_toast == "土没反应", "纸人碰盆栽 → 只提示「%s」（不点名木人）" % main.last_toast)
 	main.set_active(2, true)
 	wood.position = Vector3(L2_POT_X, 0.0, L2_POT_Z)
 	await process_frame

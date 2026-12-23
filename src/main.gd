@@ -2600,7 +2600,7 @@ func _interact_l2(c) -> void:
 			if c.kind == 2:
 				_grow_desk_vine()
 			else:
-				_toast("土没反应——好像只有木人认得它")
+				_toast("土没反应")
 		"vine":
 			_vine_action(c)
 
@@ -3329,7 +3329,7 @@ func _check_l3(delta: float) -> void:
 				if _ledge_snd_cd <= 0.0:
 					_ledge_snd_cd = 0.45
 					audio.play("slip", 1.15, -10.0)
-					_toast("鱼缸边沿太窄了，站不稳——会滑下去")
+					_toast("鱼缸边沿太窄了，站不稳")
 	# 记下纸人「上一次站稳的干地方」：一沾水就送回这儿（绝不会送过对岸）
 	var pp = chars.get(1)
 	if pp != null and not pp.frozen and pp.is_on_floor() and _l3_safe_dry(pp.position) and pp.position.y > L3_FLOOR_Y + 0.02:
@@ -3345,7 +3345,7 @@ func _l3_paper_wet(c) -> void:
 	c.position = _paper_dry_pos
 	c.velocity = Vector3.ZERO
 	c.in_water = false
-	_toast("纸人一沾水就软了——回到刚才站稳的地方")
+	_toast("纸人一沾水就软了")
 
 # ---------- 第三关：可推积木 / 鱼缸薄边沿 ----------
 ## 站在鱼缸窄边沿上？返回该往哪边滑（+1 往 +x 掉进缸里，−1 往 −x 掉进缸里，0 = 不在边沿上）
@@ -3458,7 +3458,7 @@ func _l3_snap_metal(c) -> void:
 func _l3_on_metal_stuck(c) -> void:
 	screen_state = "attached"
 	busy = false                                  # 他被吸住动不了（frozen），但玩家可以切人去拉他
-	_toast("金属人被纱窗的磁条吸住了，得有人拉他一把")
+	_toast("金属人被纱窗的磁条吸住了")
 
 ## 木人把被吸住的金属人拉下来 → 磁条脱开 → 纱窗整片塌掉
 func _l3_pull_metal(c) -> void:
@@ -3497,7 +3497,7 @@ func _l3_screen_fall(c) -> void:
 	tw.tween_callback(_l3_on_screen_fall.bind(c))
 
 func _l3_on_screen_fall(c) -> void:
-	_toast("磁条一松，整片纱窗塌了下来——月光照进来了")
+	_toast("整片纱窗塌了下来——月光照进来了")
 	_on_action_done(c)
 	chars[3].frozen = false
 
@@ -3518,7 +3518,7 @@ func _l3_push_window(c) -> void:
 func _l3_on_window_open(c) -> void:
 	window_open = true
 	audio.play("gate", 0.9, -4.0)
-	_toast("窗扇滑开了——三只都翻出去，落到雨棚上")
+	_toast("窗扇滑开了")
 	_on_action_done(c)
 
 ## 金属人在缸底按停水泵
@@ -3532,20 +3532,20 @@ func _l3_pump_off(c) -> void:
 	if _bubbles != null:
 		_bubbles.emitting = false
 	audio.play("plate", 0.85, -6.0)
-	_toast("水泵停了——水面静下来了")
+	_toast("水泵停了，水面静下来了")
 	get_tree().create_timer(0.25).timeout.connect(_on_action_done.bind(c))
 
 ## 木人在水里推泡沫板
 func _l3_board_action(c) -> void:
 	if pump_on:
-		_toast("水流太急，板被顶住了——先把水泵关掉")
+		_toast("水流太急，板被顶住了")
 		return
 	var my_dock: String = "B" if c.position.z > 3.1 else "A"
 	if _paper_on_board():
 		_l3_ferry(c)
 		return
 	if board_dock == my_dock:
-		_toast("板已经在你这一头了——让纸人踩上去")
+		_toast("板已经靠在这头的码头了")
 		return
 	var tz: float = L3_BOARD_Z_A if my_dock == "A" else L3_BOARD_Z_B
 	busy = true
@@ -3559,7 +3559,7 @@ func _l3_board_action(c) -> void:
 
 func _l3_board_docked(c, dock: String) -> void:
 	board_dock = dock
-	_toast("泡沫板靠到%s码头了——让纸人踩上去" % ("A" if dock == "A" else "B"))
+	_toast("泡沫板靠到 %s 码头了" % dock)
 	_on_action_done(c)
 
 ## 摆渡：木人推着板、板载着纸人，一起滑到对岸的码头
@@ -3592,7 +3592,7 @@ func _l3_ferry_done(c, paper, dock: String) -> void:
 	board_dock = dock
 	paper.frozen = false
 	_on_action_done(c)
-	_toast("渡过去了——纸人下板，三只都到 B 码头这边")
+	_toast("渡过去了——板靠到对岸的码头了")
 
 ## 第三关此刻离当前角色最近、能按 F 的机关
 func _l3_action_key(c) -> String:
@@ -3630,25 +3630,25 @@ func _interact_l3(c) -> void:
 	match _l3_action_key(c):
 		"door":
 			audio.play("gate", 0.7, -10.0)
-			_toast("把手太高拧不动——门底也被门垫塞死了")
+			_toast("把手太高，拧不动")
 		"pump":
 			if c.kind == 3:
 				_l3_pump_off(c)
 			else:
-				_toast("够不着——得沉到缸底才按得到")
+				_toast("够不着")
 		"board":
 			if c.kind != 2:
 				if c.kind == 1:
-					_toast("纸人推不动——得让浮在水上的木人来")
+					_toast("纸人推不动")
 				else:
-					_toast("金属人沉在缸底，够不着水面上的板")
+					_toast("够不着——板在水面上")
 			else:
 				_l3_board_action(c)
 		"screen_pull":
 			if c.kind == 2:
 				_l3_pull_metal(c)
 			elif c.kind == 1:
-				_toast("纸人力气太小，拉不动")
+				_toast("拉不动——力气太小")
 		"window":
 			if c.kind == 3:
 				_l3_push_window(c)
