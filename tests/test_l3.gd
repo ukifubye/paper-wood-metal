@@ -86,7 +86,7 @@ func _run() -> void:
 	await _frames(4)
 	_ok(main.level == 3, "进入第三关（屋里）")
 	_ok(main.chars.size() == 3 and main.active_kind == 1, "三只都在、当前纸人")
-	_ok(main.pump_on and main.board_dock == "mid" and main.screen_state == "on" and not main.window_open, "初始：水泵在转 / 板在缸中 / 纱窗吸着 / 窗关着")
+	_ok(main.pump_on and main.board_dock == "B" and main.screen_state == "on" and not main.window_open, "初始：水泵在转 / 板漂在 B 那头 / 纱窗吸着 / 窗关着")
 	for nm in ["Floor3", "Chair3Seat", "CabDockA3", "CabDockB3", "WindowSill3", "WinSash3A", "Screen3", "FloatBoard3", "Pump3", "Awning3", "TankSurface3", "Door3", "StepStool3", "BookStack3", "PushBlock30", "PushBlock31", "PushBlock32", "SillBox3", "TankStep3A", "TankStep3B", "CabBackFill3"]:
 		if main._lvl.get_node_or_null(nm) == null:
 			_ok(false, "缺节点 %s" % nm)
@@ -113,6 +113,13 @@ func _run() -> void:
 	_ok(hr <= 0.301 and hs <= 0.301 and hc <= 0.301, "积木→绘本 %.2f / 绘本→矮脚凳 %.2f / 矮脚凳→柜台面 %.2f（都 ≤0.30）" % [hr, hs, hc])
 	_ok(hb <= 0.351 and hl <= 0.351, "柜台面→窗台小箱子 %.2f / 小箱子→窗台 %.2f（都 ≤0.35）" % [hb, hl])
 	_ok(MainScript.L3_CAB_TOP > MainScript.L3_WATER_Y, "水面比台面低 %.2f" % (MainScript.L3_CAB_TOP - MainScript.L3_WATER_Y))
+	# 鱼缸够长（跳不过去）、板够小、金属人在缸里有道可走
+	var tank_len: float = MainScript.L3_TANK_Z1 - MainScript.L3_TANK_Z0
+	_ok(tank_len >= 5.0, "鱼缸总长 %.1f（A 码头边到 B 码头边 %.1f，跳不过去）" % [tank_len, tank_len + 1.2])
+	_ok(MainScript.L3_BOARD_HX * 2.0 <= 0.6 and MainScript.L3_BOARD_HZ * 2.0 <= 0.6, "泡沫板 %.2f × %.2f（小板）" % [MainScript.L3_BOARD_HX * 2.0, MainScript.L3_BOARD_HZ * 2.0])
+	var lane: float = MainScript.L3_TANK_X1 - (MainScript.L3_BOARD_X + MainScript.L3_BOARD_HX)
+	_ok(lane >= 0.89, "板右边给金属人留的泳道 %.2f 宽（≥ 他身宽 0.68 + 余量）" % lane)
+	_ok(MainScript.L3_WIN_Z1 - MainScript.L3_WIN_Z0 >= 1.9, "窗洞 %.2f 宽（滑开后还留 ≈%.2f 的开口）" % [MainScript.L3_WIN_Z1 - MainScript.L3_WIN_Z0, MainScript.L3_WIN_Z1 - MainScript.L3_WIN_Z0 - 0.9])
 	# 金属人实测：原地跳最高点要 > 最小方块（0.30）
 	main.set_active(3, true)
 	main.chars[3].position = Vector3(4.0, MainScript.L3_FLOOR_Y + 0.02, 6.0)
@@ -168,8 +175,8 @@ func _run() -> void:
 	InputState.move = Vector2.ZERO
 	await _phys(4)
 	_ok(blk0.position.x > bp.x + 0.4, "金属人推积木：推得动（x %.2f → %.2f）" % [bp.x, blk0.position.x])
-	blk0.position = Vector3(8.55, blk0.position.y, 1.45)
-	metal.position = Vector3(8.55 - 0.31 - 0.34 - 0.02, MainScript.L3_FLOOR_Y + 0.02, 1.45)
+	blk0.position = Vector3(8.55, blk0.position.y, MainScript.L3_STAIR_Z)
+	metal.position = Vector3(8.55 - 0.31 - 0.34 - 0.02, MainScript.L3_FLOOR_Y + 0.02, MainScript.L3_STAIR_Z)
 	metal.velocity = Vector3.ZERO
 	await _phys(6)
 	InputState.move = Vector2(1, 0)
@@ -208,6 +215,7 @@ func _run() -> void:
 	await _frames(24)
 	_ok(main._in_zone_xy(paper.position, MainScript.L3_A_DOCK, 1.2), "纸人跳进对岸水面 → 弹回 A 码头起跳点，而不是 B 码头 (z=%.2f)" % paper.position.z)
 	_ok(main.last_toast.find("沾水") >= 0, "反馈：「%s」" % main.last_toast)
+	await _frames(130)          # 等「刚湿过」的 2 秒冷却过去
 	paper.position = Vector3(9.05, -0.90, 2.0)
 	await _frames(4)
 	_ok(main._l3_ledge_dir(paper.position) > 0.0, "缸前那条薄沿被认成窄边沿（会打滑）")
@@ -245,17 +253,18 @@ func _run() -> void:
 
 	# ---------- 5 泵开着：木人推不动板、够不着泵开关 ----------
 	main.set_active(2, true)
-	wood.position = Vector3(9.8, MainScript.L3_WATER_Y - 0.42, 3.0)
-	await _frames(6)
+	wood.position = Vector3(9.7, MainScript.L3_WATER_Y - 0.42, 3.9)      # 浮到 B 那头、靠着板
+	await _frames(10)
 	_ok(main._l3_action_key(wood) != "pump", "木人浮在水面够不着缸底的泵（当前互动=%s）" % main._l3_action_key(wood))
+	_ok(main._l3_action_key(wood) == "board", "木人在水里靠着板 → 互动是「板」（%s）" % main._l3_action_key(wood))
 	main.try_interact()
 	await _frames(3)
-	_ok(main.pump_on and main.board_dock == "mid" and main.last_toast.find("水流") >= 0, "泵还在转 → 板推不动「%s」" % main.last_toast)
+	_ok(main.pump_on and main.board_dock == "B" and main.last_toast.find("水流") >= 0, "泵还在转 → 板推不动「%s」" % main.last_toast)
 
 	# ---------- 6 金属人在缸底关泵 ----------
 	main.set_active(3, true)
-	metal.position = Vector3(10.15, -1.68, 2.05)
-	await _frames(8)
+	metal.position = Vector3(MainScript.L3_PUMP_POS.x, -1.74, MainScript.L3_PUMP_POS.z + 0.25)
+	await _frames(20)
 	_ok(main._l3_action_key(metal) == "pump", "金属人在缸底滤筒旁 → 互动是「按水泵开关」（%s）" % main._l3_action_key(metal))
 	_ok(main.context_action() == "按水泵开关", "触屏互动按钮文案「%s」" % main.context_action())
 	main.try_interact()
@@ -266,21 +275,44 @@ func _run() -> void:
 
 	# ---------- 7 木人把板推到自己这头的码头 ----------
 	main.set_active(2, true)
-	wood.position = Vector3(9.8, MainScript.L3_WATER_Y - 0.42, 3.0)
-	await _frames(6)
-	_ok(main._l3_action_key(wood) == "board", "木人在水里靠着板 → 互动是「推板」（%s）" % main._l3_action_key(wood))
+	wood.position = Vector3(9.7, MainScript.L3_WATER_Y - 0.42, 3.9)
+	await _frames(10)
+	_ok(main.context_action() == "推板", "木人靠着板 → 互动按钮「%s」" % main.context_action())
 	main.try_interact()
 	await _frames(4)
 	_ok(main.busy, "推板动作开始")
 	await _wait_idle(main)
-	_ok(main.board_dock == "A" and absf(main._board.position.z - MainScript.L3_BOARD_Z_A) < 0.05, "板靠到 A 码头 (dock=%s z=%.2f)" % [main.board_dock, main._board.position.z])
+	_ok(main.board_dock == "A" and absf(main._board.position.z - MainScript.L3_BOARD_Z_A) < 0.05, "板滑到 A 码头 (dock=%s z=%.2f)" % [main.board_dock, main._board.position.z])
+	_ok(main.last_toast.find("A 码头") >= 0, "反馈「%s」" % main.last_toast)
+	# 再来一次 → 板能推回 B（不会卡死）
+	main._l3_action_key(wood)
+	wood.position = Vector3(9.7, MainScript.L3_WATER_Y - 0.42, 0.3)
+	await _frames(10)
+	main.try_interact()
+	await _frames(4)
+	await _wait_idle(main)
+	_ok(main.board_dock == "B" and absf(main._board.position.z - MainScript.L3_BOARD_Z_B) < 0.05, "再推一次 → 板又滑回 B（推得回来，不会卡死）")
+	wood.position = Vector3(9.7, MainScript.L3_WATER_Y - 0.42, 3.9)
+	await _frames(8)
+	main.try_interact()
+	await _frames(4)
+	await _wait_idle(main)
+	_ok(main.board_dock == "A", "再推 → 又回到 A 码头（摆回 A 码头继续测）")
 
-	# ---------- 8 纸人踩上板（不湿）、纸人推不动板 ----------
+	# ---------- 8 纸人从 A 码头走上板（不湿）、纸人推不动板 ----------
 	main.set_active(1, true)
-	paper.position = Vector3(9.8, MainScript.L3_WATER_Y + 0.01, MainScript.L3_BOARD_Z_A)
-	await _frames(12)
+	paper.position = Vector3(MainScript.L3_BOARD_X, -0.9, -0.85)
+	paper.velocity = Vector3.ZERO
+	await _frames(10)
+	InputState.move = Vector2(0, 1)
+	await _phys(10)
+	InputState.move = Vector2.ZERO
+	await _phys(10)
+	_ok(main._paper_on_board() and paper.position.y < -0.99 and main.last_toast.find("沾水") < 0, "纸人从 A 码头走上板（没落水）(y=%.2f z=%.2f)" % [paper.position.y, paper.position.z])
+	paper.position = Vector3(MainScript.L3_BOARD_X, MainScript.L3_WATER_Y + 0.01, MainScript.L3_BOARD_Z_A)
+	await _frames(16)
 	_ok(main._paper_on_board(), "纸人站在泡沫板上（_paper_on_board=true）")
-	_ok(paper.position.y > MainScript.L3_WATER_Y - 0.3 and paper.position.z > 1.7, "纸人没被水打湿、还站在板边 (y=%.2f)" % paper.position.y)
+	_ok(paper.position.y > MainScript.L3_WATER_Y - 0.3 and absf(paper.position.z - MainScript.L3_BOARD_Z_A) < 0.5, "纸人没被水打湿、还站在板上 (y=%.2f z=%.2f)" % [paper.position.y, paper.position.z])
 	_ok(main.last_toast.find("沾水") < 0, "纸人踩板没有触发「沾水」")
 	main.try_interact()
 	await _frames(3)
@@ -290,9 +322,9 @@ func _run() -> void:
 
 	# ---------- 9 木人摆渡纸人过缸 ----------
 	main.set_active(2, true)
-	wood.position = Vector3(9.8, MainScript.L3_WATER_Y - 0.42, 2.6)
-	await _frames(6)
-	_ok(main._l3_action_key(wood) == "board", "木人在水里靠着板（板上有纸人）→ 互动仍是「推板」（%s）" % main._l3_action_key(wood))
+	wood.position = Vector3(9.7, MainScript.L3_WATER_Y - 0.42, 0.35)
+	await _frames(10)
+	_ok(main._l3_action_key(wood) == "board", "木人在水里靠着板（板上有纸人）→ 互动仍是「板」（%s）" % main._l3_action_key(wood))
 	_ok(main.context_action() == "推板过缸", "触屏互动按钮文案「%s」" % main.context_action())
 	var pz0: float = paper.position.z
 	main.try_interact()
@@ -302,23 +334,33 @@ func _run() -> void:
 	_ok(main.board_dock == "B" and absf(main._board.position.z - MainScript.L3_BOARD_Z_B) < 0.06, "板到 B 码头 (z=%.2f)" % main._board.position.z)
 	_ok(absf(paper.position.z - (pz0 + (MainScript.L3_BOARD_Z_B - MainScript.L3_BOARD_Z_A))) < 0.12, "纸人跟着板到了对岸 (z=%.2f)" % paper.position.z)
 	_ok(not paper.frozen and paper.position.y > MainScript.L3_WATER_Y - 0.3, "摆渡结束纸人还站在板上（没落水）")
+	# 纸人真的从板上走到 B 码头（不湿）
+	main.set_active(1, true)
+	InputState.move = Vector2(0, 1)
+	await _phys(2)
+	_key(KEY_SPACE, true)
+	await _phys(2)
+	_key(KEY_SPACE, false)
+	await _phys(10)
+	InputState.move = Vector2.ZERO
+	await _phys(40)
+	_ok(paper.position.z > 4.6 and paper.position.z < 5.6 and paper.position.y > -1.0 and main.last_toast.find("沾水") < 0, "纸人从板上（跳一小下）走上 B 码头（不湿）(y=%.2f z=%.2f)" % [paper.position.y, paper.position.z])
 
 	# ---------- 10 三只从缸里出来（跳）----------
 	paper.position = MainScript.L3_B_DOCK
 	await _frames(4)
 	_ok(paper.position.y > -1.0, "纸人踩上 B 码头")
-	wood.position = Vector3(9.8, MainScript.L3_WATER_Y - 0.42, 4.3)
-	await _frames(8)
-	main.set_active(2, true)
-	var wy: float = await _max_y_during_jump(wood)
-	_ok(wy > -1.05, "木人从水面跳得出缸 (最高 y=%.2f)" % wy)
+	# 木人（浮在水面）也能从缸里出来：借着泳道那两级台阶跳上 B 码头
+	var wy1: float = await _hop(main, 2, Vector3(10.1, MainScript.L3_WATER_Y - 0.42, 3.55), Vector2(0, 1))
+	var wy2: float = await _hop(main, 2, Vector3(10.1, -1.15, 4.42), Vector2(0, 1))
+	_ok(wy1 >= 0.2 and wy2 >= 0.15 and wood.position.y > -1.0 and wood.position.z > 4.55, "木人踩着两级台阶从水面爬上 B 码头（+%.2f / +%.2f，落在 y=%.2f z=%.2f）" % [wy1, wy2, wood.position.y, wood.position.z])
 	# 金属人：从缸底踩着两级台阶爬出缸（干净状态重来一遍，免得受前面摆位影响）
 	main.goto_level(3)
 	await _frames(6)
 	metal = main.chars[3]
-	var ty1: float = await _hop(main, 3, Vector3(9.8, -1.75, 3.55), Vector2(0, 1))
-	var ty2: float = await _hop(main, 3, Vector3(9.8, -1.45, 4.12), Vector2(0, 1))
-	var ty3: float = await _hop(main, 3, Vector3(9.8, -1.15, 4.42), Vector2(0, 1))
+	var ty1: float = await _hop(main, 3, Vector3(10.1, -1.75, 3.55), Vector2(0, 1))
+	var ty2: float = await _hop(main, 3, Vector3(10.1, -1.45, 4.12), Vector2(0, 1))
+	var ty3: float = await _hop(main, 3, Vector3(10.1, -1.15, 4.42), Vector2(0, 1))
 	_ok(ty1 >= 0.2 and ty2 >= 0.25 and ty3 >= 0.2, "金属人踩着缸里两级台阶爬出缸（+%.2f / +%.2f / +%.2f）" % [ty1, ty2, ty3])
 	_ok(metal.position.y > -1.0 and metal.position.z > 4.5, "金属人最后站在 B 码头上 (y=%.2f z=%.2f)" % [metal.position.y, metal.position.z])
 
@@ -333,14 +375,14 @@ func _run() -> void:
 
 	# ---------- 12 纸人拉不动 / 木人拉下来 ----------
 	main.set_active(1, true)
-	paper.position = Vector3(10.4, MainScript.L3_SILL_Y, 4.9)
+	paper.position = Vector3(10.68, MainScript.L3_SILL_Y, 4.9)
 	await _frames(8)
 	_ok(main._l3_action_key(paper) == "screen_pull", "纸人在旁边 → 互动是「拉金属人一把」（%s）" % main._l3_action_key(paper))
 	main.try_interact()
 	await _frames(3)
 	_ok(main.last_toast.find("力气太小") >= 0 and main.screen_state == "attached" and not main.busy, "纸人按 F：力气太小「%s」" % main.last_toast)
 	main.set_active(2, true)
-	wood.position = Vector3(10.35, MainScript.L3_SILL_Y, 4.9)
+	wood.position = Vector3(10.68, MainScript.L3_SILL_Y, 4.9)
 	await _frames(8)
 	_ok(main._l3_action_key(wood) == "screen_pull", "木人在旁边 → 互动是「拉金属人一把」（%s）" % main._l3_action_key(wood))
 	var moon0: float = main._l3_moon_light.light_energy
@@ -355,7 +397,7 @@ func _run() -> void:
 
 	# ---------- 13 推窗：只有金属人推得动 ----------
 	main.set_active(1, true)
-	paper.position = Vector3(10.6, MainScript.L3_SILL_Y, 4.9)
+	paper.position = Vector3(10.68, MainScript.L3_SILL_Y, 4.9)
 	await _frames(6)
 	_ok(main._l3_action_key(paper) == "window", "纱窗塌了之后 → 互动是「推窗」（%s）" % main._l3_action_key(paper))
 	main.try_interact()
@@ -370,6 +412,28 @@ func _run() -> void:
 	_ok(main.busy, "推窗开始")
 	await _wait_idle(main)
 	_ok(main.window_open and absf(main._win_sash.position.z - MainScript.L3_WIN_SASH_OPEN_Z) < 0.05, "窗扇滑开了 (z=%.2f)" % main._win_sash.position.z)
+
+	# 金属人真的能穿过窗洞落到雨棚；也能从缸底沿泳道一路走到台阶前
+	metal.position = Vector3(10.70, MainScript.L3_SILL_Y, 4.60)
+	metal.velocity = Vector3.ZERO
+	await _frames(8)
+	InputState.move = Vector2(1, 0)
+	await _phys(90)
+	InputState.move = Vector2.ZERO
+	await _phys(8)
+	_ok(metal.position.x > 11.6 and metal.position.y > -1.0, "金属人从窗台钻过窗洞、落到雨棚上 (x=%.2f y=%.2f z=%.2f)" % [metal.position.x, metal.position.y, metal.position.z])
+	main.goto_level(3)
+	await _frames(6)
+	metal = main.chars[3]
+	main.set_active(3, true)
+	metal.position = Vector3(10.1, -1.74, 0.4)
+	metal.velocity = Vector3.ZERO
+	await _phys(14)
+	InputState.move = Vector2(0, 1)
+	await _phys(150)
+	InputState.move = Vector2.ZERO
+	await _phys(8)
+	_ok(metal.position.z > 3.4 and metal.position.y < -1.3, "金属人在缸底沿泳道一路走到出水台阶前，没被板挡住 (x=%.2f z=%.2f)" % [metal.position.x, metal.position.z])
 
 	# ---------- 14 三只翻出去落到雨棚 → 过关 ----------
 	for k in [1, 2, 3]:
@@ -389,11 +453,11 @@ func _run() -> void:
 	# ---------- 16 重开本关 / 存档读档 ----------
 	main.goto_level(3)
 	await _frames(4)
-	_ok(main.pump_on and main.board_dock == "mid" and main.screen_state == "on" and not main.window_open and not main.won, "重进第三关：状态全复位")
+	_ok(main.pump_on and main.board_dock == "B" and absf(main._board.position.z - MainScript.L3_BOARD_Z_B) < 0.05 and main.screen_state == "on" and not main.window_open and not main.won, "重进第三关：状态全复位（泵在转 / 板回 B / 纱窗吸着 / 窗关着）")
 	main.pump_on = false
-	main.board_dock = "B"
+	main.board_dock = "A"
 	if main._board != null:
-		main._board.position.z = MainScript.L3_BOARD_Z_B
+		main._board.position.z = MainScript.L3_BOARD_Z_A
 	main.screen_state = "fallen"
 	main.window_open = true
 	if main._win_sash != null:
@@ -404,7 +468,7 @@ func _run() -> void:
 	await _frames(3)
 	_ok(main.load_game(), "读档回来")
 	await _frames(3)
-	_ok(main.level == 3 and not main.pump_on and main.board_dock == "B" and main.screen_state == "fallen" and main.window_open, "读档后：关着泵 / 板在 B / 纱窗塌了 / 窗开着")
+	_ok(main.level == 3 and not main.pump_on and main.board_dock == "A" and absf(main._board.position.z - MainScript.L3_BOARD_Z_A) < 0.05 and main.screen_state == "fallen" and main.window_open, "读档后：关着泵 / 板在 A / 纱窗塌了 / 窗开着")
 	_ok(main._win_sash != null and main._win_sash.position.z > MainScript.L3_WIN_SASH_Z + 0.5, "读档后窗扇也在开的位置 (z=%.2f)" % main._win_sash.position.z)
 	_ok(main._l3_moon_light != null and main._l3_moon_light.light_energy > 1.5, "读档后月光是亮的")
 	_ok(main._l3_blocks.size() == 3 and absf(main._l3_blocks[0]["node"].position.x - 7.0) < 0.05 and absf(main._l3_blocks[0]["node"].position.z - 2.4) < 0.05, "读档后积木也回到存档时的位置 (x=%.2f z=%.2f)" % [main._l3_blocks[0]["node"].position.x, main._l3_blocks[0]["node"].position.z])

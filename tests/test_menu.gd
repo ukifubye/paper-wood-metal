@@ -3,6 +3,7 @@ extends SceneTree
 ##   godot --headless --path . --script res://tests/test_menu.gd
 
 const MainScript = preload("res://src/main.gd")
+const SwitchBtn = preload("res://src/switch_btn.gd")
 
 var checks := 0
 var failures := 0
@@ -39,15 +40,46 @@ func _run() -> void:
 	root.add_child(main)
 	await _frames(8)
 
-	# ---------- 菜单内容 ----------
+	# ---------- 菜单内容与顺序 ----------
 	var panel: Panel = main._pause_panel
 	var names: Array = []
 	for ch in panel.get_children():
 		if ch is Button:
 			names.append(String((ch as Button).text))
 	print("  菜单按钮: ", names)
-	_ok(names.has("继续游戏") and names.has("保存游戏") and names.has("载入游戏") and names.has("重开本关") and names.has("退出游戏") and names.has("静音：关"), "菜单里有：继续/保存/载入/重开本关/退出/静音")
-	_ok(panel.get_node_or_null("") == null and main._pause_fs_btn != null and String(main._pause_fs_btn.label) == "全屏显示", "设置里有「全屏显示」开关（自绘 SwitchBtn）")
+	_ok(names == ["继续游戏", "重开本关", "保存游戏", "载入游戏", "设置", "退出游戏"], "菜单按钮与顺序：继续游戏 → 重开本关 → 保存游戏 → 载入游戏 → 设置 → 退出游戏（%s）" % str(names))
+	_ok(names.size() > 0 and names[names.size() - 1] == "退出游戏", "「退出游戏」在菜单最底下")
+	# 「设置」子面板：静音 / 全屏显示 / 操作设置 / 返回
+	var snames: Array = []
+	for ch in main._settings_panel.get_children():
+		if ch is SwitchBtn:
+			snames.append(String(ch.label))
+		elif ch is Button:
+			snames.append(String((ch as Button).text))
+	print("  设置里的条目: ", snames)
+	_ok(snames == ["静音", "全屏显示", "操作设置", "返回"], "「设置」= 静音开关 + 全屏开关 + 操作设置 + 返回（%s）" % str(snames))
+	_ok(names.has("设置") and not names.has("静音：关") and not names.has("操作设置"), "静音/全屏/操作设置都不再平铺在菜单里，只剩一个「设置」")
+	main.toggle_pause()
+	await _frames(2)
+	main._open_settings()
+	await _frames(2)
+	_ok(main.settings_open and main._settings_panel.visible and not main._pause_panel.visible, "点「设置」→ 设置面板打开、菜单面板暂时收起")
+	main._close_settings()
+	await _frames(2)
+	_ok(not main.settings_open and main._pause_panel.visible and not main._settings_panel.visible, "点「返回」→ 回到菜单")
+	# Esc 在设置面板里先退设置、再退菜单
+	var escs := InputEventKey.new()
+	escs.keycode = KEY_ESCAPE
+	escs.physical_keycode = KEY_ESCAPE
+	escs.pressed = true
+	main._open_settings()
+	await _frames(1)
+	main._unhandled_input(escs)
+	await _frames(2)
+	_ok(not main.settings_open and main.pause_open and main._pause_panel.visible, "Esc：先关「设置」回到菜单（不直接关菜单）")
+	main.toggle_pause()
+	await _frames(2)
+	_ok(not main.pause_open and not main._settings_panel.visible, "再关菜单 → 设置面板也一起收掉")
 
 	# Esc 打开 / 关闭菜单（键盘玩家）
 	var esc := InputEventKey.new()
@@ -267,20 +299,21 @@ func _run() -> void:
 	_ok(not main._toast_show, "淡出完收起")
 	main._toast_tick(0.4)
 
-	# ---------- 菜单：触屏字号放大 + 全屏显示在最底下且最大 ----------
+	# ---------- 菜单 / 设置：触屏字号放大 ----------
 	main.set_touch_mode(true)
 	await _frames(4)
 	var p2: Panel = main._pause_panel
 	var fbtn = main._pause_fs_btn
 	var tfsz: int = int(fbtn.fsize)
-	_ok(tfsz >= 34, "触屏菜单：「全屏显示」字号 ≥ 34（现在 %d；按 844 宽的手机折算约 %d px）" % [tfsz, int(round(float(tfsz) * 844.0 / 1280.0))])
-	var lower: float = -1.0
-	for ch in p2.get_children():
-		if ch is Button and ch != fbtn:
-			lower = maxf(lower, (ch as Control).position.y)
-	_ok(lower < fbtn.position.y, "全屏显示排在菜单最底下（其它按钮最低 y=%.0f < 全屏 %.0f）" % [lower, fbtn.position.y])
-	_ok(p2.size.y <= 720.0, "触屏菜单整体不超出 720 高（%.0f）" % p2.size.y)
-	_ok(fbtn.position.x >= 0.0 and fbtn.position.x + fbtn.size.x <= p2.size.x, "全屏显示那一行在面板宽度内")
+	_ok(tfsz >= 34, "触屏「设置」：全屏显示开关字号 ≥ 34（现在 %d；按 844 宽的手机折算约 %d px）" % [tfsz, int(round(float(tfsz) * 844.0 / 1280.0))])
+	_ok(int(main._pause_mute_btn.fsize) >= 34, "触屏「设置」：静音开关字号也 ≥ 34（%d）" % int(main._pause_mute_btn.fsize))
+	_ok(p2.size.y <= 720.0 and main._settings_panel.size.y <= 720.0, "触屏菜单 / 设置面板都不超出 720 高（菜单 %.0f / 设置 %.0f）" % [p2.size.y, main._settings_panel.size.y])
+	_ok(fbtn.position.x >= 0.0 and fbtn.position.x + fbtn.size.x <= main._settings_panel.size.x, "全屏显示那一行在设置面板宽度内")
+	var has_keys_btn := false
+	for ch in main._settings_panel.get_children():
+		if ch is Button and not (ch is SwitchBtn) and String((ch as Button).text) == "操作设置":
+			has_keys_btn = true
+	_ok(not has_keys_btn, "触屏「设置」里没有「操作设置」（触屏没有键盘）")
 	main._toast("触屏字号")
 	await _frames(2)
 	_ok(main._toast_lbl.get_theme_font_size("font_size") == 30, "触屏提示牌字号 30（%d）" % main._toast_lbl.get_theme_font_size("font_size"))

@@ -126,12 +126,12 @@ func _run() -> void:
 	_ok(main._hl_targets("window")[0] == main._win_sash, "第三关 window → 可滑开的窗扇")
 	# 金属人缸底滤筒旁 → pump
 	main.set_active(3, true)
-	main.chars[3].position = Vector3(10.15, -1.68, 2.05)
-	await _frames(6)
+	main.chars[3].position = Vector3(main.L3_PUMP_POS.x, -1.70, main.L3_PUMP_POS.z + 0.30)
+	await _frames(14)
 	_ok(main.interact_key() == "pump" and main._hl_key == "pump" and main._hl_meshes.size() > 0, "金属人在缸底滤筒旁 → 高亮滤筒（key=%s，%d 网格）" % [main.interact_key(), main._hl_meshes.size()])
 	# 木人水里靠板 → board
 	main.set_active(2, true)
-	main.chars[2].position = Vector3(9.8, -1.47, 3.0)
+	main.chars[2].position = Vector3(9.7, -1.47, 3.9)
 	await _frames(40)
 	_ok(main.interact_key() == "board" and main._hl_key == "board" and main._hl_meshes.size() > 0, "木人在水里靠着板 → 高亮泡沫板（key=%s，%d 网格）" % [main.interact_key(), main._hl_meshes.size()])
 	# 窗开着之后没有 window 互动 → 灭
@@ -164,8 +164,8 @@ func _run() -> void:
 	_ok(main.context_action() == "" and th._act_btn.disabled and th._act_btn.get_theme_stylebox("normal") == th._st_off, "触屏：没有互动 → 按钮灰（disabled、灰样式）")
 	# 金属人在缸底滤筒旁 → 按钮亮起 + 发光样式
 	main.set_active(3, true)
-	main.chars[3].position = Vector3(10.15, -1.68, 2.05)
-	await _frames(6)
+	main.chars[3].position = Vector3(main.L3_PUMP_POS.x, -1.70, main.L3_PUMP_POS.z + 0.30)
+	await _frames(14)
 	_ok(main.context_action() == "按水泵开关" and not th._act_btn.disabled, "触屏：靠近滤筒 → 按钮可用（%s）" % main.context_action())
 	_ok(th._act_btn.get_theme_stylebox("normal") == th._st_act_glow, "触屏：可用时用发光样式（_st_act_glow）")
 	_ok(th._act_btn.text == "互动", "触屏：按钮文字仍是「互动」（不剧透动作）")

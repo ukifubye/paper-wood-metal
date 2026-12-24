@@ -65,36 +65,40 @@ const L2_SPAWN := {1: Vector3(-1.3, 1.6, -1.42), 2: Vector3(-2.0, 1.6, -1.44), 3
 const L3_FLOOR_Y := -2.7
 const L3_CAB_X0 := 9.0
 const L3_CAB_X1 := 10.6
-const L3_CAB_Z0 := 1.0
-const L3_CAB_Z1 := 5.2
+const L3_CAB_Z0 := -1.9
+const L3_CAB_Z1 := 5.6
 const L3_CAB_TOP := -0.9
 const L3_TANK_X0 := 9.1
 const L3_TANK_X1 := 10.5
-const L3_TANK_Z0 := 1.6
+const L3_TANK_Z0 := -0.6
 const L3_TANK_Z1 := 4.6
+const L3_TANK_MID_Z := 2.0
 const L3_WATER_Y := -1.05
 const L3_TANK_BOTTOM := -1.75
-const L3_BOARD_Z_MID := 3.0
-const L3_BOARD_Z_A := 2.05
-const L3_BOARD_Z_B := 4.05
-const L3_PUMP_POS := Vector3(10.15, -1.68, 1.95)     # 缸底滤筒（按 F 关泵）
+const L3_BOARD_X := 9.35                             # 泡沫板中心 x（贴前壁那一侧，右边让出 0.85 的泳道给金属人）
+const L3_BOARD_Z_A := -0.30                          # 板靠 A 码头（紧贴码头边沿）
+const L3_BOARD_Z_B := 4.15                           # 板靠 B 码头（避开出水台阶）
+const L3_BOARD_HX := 0.25                            # 板半宽（0.5 宽）
+const L3_BOARD_HZ := 0.275                           # 板半长（0.55 长）
+const L3_PUMP_POS := Vector3(10.12, -1.68, -0.42)    # 缸底滤筒（贴着 A 端缸壁，不挡金属人走路）
 const L3_SILL_X0 := 10.5
 const L3_SILL_X1 := 11.0
-const L3_SILL_Z0 := 4.2
-const L3_SILL_Z1 := 5.6
+const L3_SILL_Z0 := 3.95
+const L3_SILL_Z1 := 6.05
 const L3_SILL_Y := -0.2
-const L3_STOOL_POS := Vector3(8.74, -1.20, 1.45)    # 矮脚凳顶面（上柜第 5 级；0.52(x) × 1.2(z)）
-const L3_BOOKS_POS := Vector3(8.13, -1.50, 1.45)    # 绘本摞顶面（上柜第 4 级；0.48(x) × 1.05(z)）
+const L3_STOOL_POS := Vector3(8.74, -1.20, -1.25)    # 矮脚凳顶面（上柜第 5 级；0.52(x) × 1.2(z)）
+const L3_BOOKS_POS := Vector3(8.13, -1.50, -1.25)    # 绘本摞顶面（上柜第 4 级；0.48(x) × 1.05(z)）
 const L3_BLOCK_H := [0.30, 0.60, 0.90]               # 三块可推积木的高度（低/中/高 = 上柜第 1/2/3 级）
 const L3_BLOCK_HALF := 0.31                          # 积木半宽（0.62 见方）
-const L3_BLOCK_SPOT := [Vector3(6.32, -2.55, 1.45), Vector3(6.95, -2.40, 1.45), Vector3(7.58, -2.25, 1.45)]   # 台阶理想位 = 积木中心（低/中/高；沿 +x 一级级上去）
-const L3_STAIR_Z := 1.45
+const L3_BLOCK_SPOT := [Vector3(6.32, -2.55, -1.25), Vector3(6.95, -2.40, -1.25), Vector3(7.58, -2.25, -1.25)]   # 台阶理想位 = 积木中心（低/中/高；沿 +x 一级级上去）
+const L3_STAIR_Z := -1.25
 const L3_SILLBOX_POS := Vector3(10.15, -0.725, 5.25) # 窗台前的小箱子（B 码头 → 窗台 的半级）
 const L3_SILLBOX_TOP := -0.55
 const L3_BLOCK_SOLIDS := [
 	Rect2(-5.8, 1.4, 2.4, 2.4),        # 玩具箱
-	Rect2(8.48, 0.85, 0.52, 1.2),      # 矮脚凳
-	Rect2(7.89, 0.925, 0.48, 1.05),    # 绘本摞
+	Rect2(-6.0, -1.6, 12.0, 3.2),      # 小书桌（地上那张；别把积木推进去）
+	Rect2(8.48, -1.85, 0.52, 1.2),     # 矮脚凳
+	Rect2(7.89, -1.775, 0.48, 1.05),   # 绘本摞
 	Rect2(3.05, 1.05, 0.5, 0.5),       # 皮球
 	Rect2(5.35, 0.70, 0.3, 0.3),       # 桌腿（右）
 	Rect2(-5.65, 0.95, 0.3, 0.3),      # 桌腿（左）
@@ -102,16 +106,17 @@ const L3_BLOCK_SOLIDS := [
 	Rect2(1.07, 2.62, 0.86, 0.36),     # 拖鞋
 	Rect2(4.5, 4.5, 1.0, 0.8),         # 地上的绘本
 ]
-const L3_WIN_Z0 := 4.25
-const L3_WIN_Z1 := 5.55
+const L3_WIN_Z0 := 4.0
+const L3_WIN_Z1 := 6.0                               # 窗洞 2.0 宽；滑开后开口 ≈1.08（金属人 0.68 宽，好过）
 const L3_WIN_Y0 := -0.1
 const L3_WIN_Y1 := 1.25
-const L3_WIN_SASH_Z := 4.575
-const L3_WIN_SASH_OPEN_Z := 5.195
-const L3_SCREEN_POS := Vector3(10.86, 0.62, 4.9)     # 磁吸纱窗中心（室内侧）
-const L3_METAL_STUCK := Vector3(10.83, -0.05, 4.9)   # 金属人被吸住的位置
+const L3_WIN_SASH_Z := 4.63                          # 可滑动的窗扇（4.18..5.08）
+const L3_WIN_SASH_OPEN_Z := 5.53                     # 滑开后叠到固定窗扇上（5.08..5.98）→ 开口 4.06..5.08
+const L3_WIN_FIX_Z := 5.53                           # 固定窗扇（5.08..5.98）
+const L3_SCREEN_POS := Vector3(10.86, 0.62, 5.0)     # 磁吸纱窗中心（室内侧）
+const L3_METAL_STUCK := Vector3(10.83, -0.05, 5.0)   # 金属人被吸住的位置
 const L3_DOOR_ANCHOR := Vector2(-9.3, 3.2)
-const L3_A_DOCK := Vector3(9.8, -0.9, 1.3)
+const L3_A_DOCK := Vector3(9.8, -0.9, -1.25)
 const L3_B_DOCK := Vector3(9.8, -0.9, 4.9)
 const L3_AWNING_Y := -0.55
 const L3_EXIT_MIN := Vector2(11.6, 3.9)
@@ -154,6 +159,7 @@ var help_open: bool = false
 var level: int = 1
 var touch_mode: bool = false        # 触屏 UI 开着（手机）：藏键盘键位行，改用屏幕按钮
 var pause_open: bool = false        # ☰ 菜单面板开着
+var settings_open: bool = false     # 「设置」子面板开着（在菜单里点进去）
 # —— 第二关状态 ——
 var plugged: bool = true            # 台灯插头还插着（电线带电）
 var drawer_open: bool = false       # 抽屉被纸人从里面顶开了
@@ -204,14 +210,14 @@ var desk_vine: bool = false        # 木人让盆栽的藤翻过桌沿垂到椅�
 var _desk_vine: Node3D
 # —— 第三关状态 ——
 var pump_on: bool = true            # 鱼缸水泵在转（水在流，泡沫板推不动）
-var board_dock: String = "mid"      # 泡沫板位置：mid / A / B
+var board_dock: String = "B"        # 泡沫板靠在哪头：A / B（开局在 B 那头，被水流冲着）
 var screen_state: String = "on"     # 磁吸纱窗：on（吸着）/ attached（吸住金属人）/ fallen（塌了）
 var window_open: bool = false       # 玻璃窗被推开
 var _paper_wet_cd: float = 0.0
 var _l3_blocks: Array = []           # 三块可推积木 [{node, h, half}]
 var _ledge_t: Dictionary = {1: 0.0, 2: 0.0, 3: 0.0}   # 各只在鱼缸薄边沿上站了多久（到点打滑）
 var _ledge_snd_cd: float = 0.0
-var _paper_dry_pos: Vector3 = Vector3(9.8, -0.9, 1.3)  # 纸人上一次站稳的干地方（落水送回这儿）
+var _paper_dry_pos: Vector3 = Vector3(9.8, -0.9, -1.25) # 纸人上一次站稳的干地方（落水送回这儿）
 var _l3_push_hint_cd: float = 0.0
 var _board: Node3D
 var _board_from: Vector3
@@ -242,13 +248,15 @@ var _hud_help: Label
 var _toast_lbl: Label
 const TOAST_FADE := 0.28
 var _tip_panel: Panel
+var _tip_card: Panel
 var _tip_text: Label
 var _tip_count: Label
 var _tip_more: Button
 var _tip_close_btn: Button
 var _tip_esc_lbl: Label
 var _pause_panel: Panel
-var _pause_mute_btn: Button
+var _settings_panel: Panel
+var _pause_mute_btn: SwitchBtn
 var _pause_fs_btn: SwitchBtn
 var _pause_note: Label
 var _pause_layer: CanvasLayer
@@ -322,7 +330,7 @@ func _reset_level_state() -> void:
 	_shock_cd = {1: 0.0, 2: 0.0, 3: 0.0}
 	_wind_prev = {2: false, 3: false}
 	pump_on = true
-	board_dock = "mid"
+	board_dock = "B"
 	screen_state = "on"
 	window_open = false
 	_paper_wet_cd = 0.0
@@ -377,7 +385,7 @@ func goto_level(n: int) -> void:
 		cam_rig.set_home(Vector3(0.35, 0.35, 3.3), 38.0, 24.5, Vector2(-3.4, 5.0), Vector2(-1.0, 6.8))
 	else:
 		_build_room3()
-		cam_rig.set_home(Vector3(4.2, -0.8, 3.6), 40.0, 27.0, Vector2(-6.5, 8.5), Vector2(-1.0, 6.8))
+		cam_rig.set_home(Vector3(4.0, -0.8, 2.4), 40.0, 28.0, Vector2(-6.5, 8.5), Vector2(-2.0, 7.4))
 	_set_night(n == 3)
 	_win_layer.visible = false
 	_hl_reset()
@@ -1060,10 +1068,16 @@ func _build_hud() -> void:
 	var tl := _make_label(_tip_panel, 20, Color(0.95, 0.84, 0.62))
 	tl.text = "提示"
 	tl.position = Vector2(22, 14)
-	_tip_text = _make_label(_tip_panel, 17, Color(0.96, 0.90, 0.79))
+	# 每条提示独占一个「卡片」框：一次只显示最新那一条（新的一条盖掉上一条）
+	_tip_card = Panel.new()
+	_tip_card.position = Vector2(16, 46)
+	_tip_card.size = Vector2(528, 120)
+	_tip_card.add_theme_stylebox_override("panel", _btn_style(Color(0.27, 0.20, 0.12, 0.96), Color(0.62, 0.48, 0.29), 12))
+	_tip_panel.add_child(_tip_card)
+	_tip_text = _make_label(_tip_card, 17, Color(0.96, 0.90, 0.79))
 	_tip_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_tip_text.position = Vector2(22, 52)
-	_tip_text.size = Vector2(516, 190)
+	_tip_text.position = Vector2(16, 16)
+	_tip_text.size = Vector2(496, 100)
 	_tip_count = _make_label(_tip_panel, 14, Color(0.72, 0.62, 0.46))
 	_tip_count.position = Vector2(22, 250)
 	_tip_more = _make_button(_tip_panel, "再看一条  H", 16, Vector2(358, 240), Vector2(180, 44), unlock_next_tip)
@@ -1103,6 +1117,9 @@ func _build_pause_panel(layer: CanvasLayer) -> void:
 	if _pause_panel != null:
 		_pause_panel.queue_free()
 		_pause_panel = null
+	if _settings_panel != null:
+		_settings_panel.queue_free()
+		_settings_panel = null
 	var big: bool = touch_mode
 	var w: float = 620.0 if big else 460.0
 	var fs: int = 26 if big else 18
@@ -1112,7 +1129,7 @@ func _build_pause_panel(layer: CanvasLayer) -> void:
 	var bw: float = w - pad * 2.0
 	_pause_panel = Panel.new()
 	_pause_panel.add_theme_stylebox_override("panel", _btn_style(Color(0.17, 0.12, 0.07, 0.96), Color(0.80, 0.63, 0.38), 18))
-	_pause_panel.visible = pause_open
+	_pause_panel.visible = pause_open and not settings_open
 	layer.add_child(_pause_panel)
 	var t := _make_label(_pause_panel, 30 if big else 22, Color(0.95, 0.84, 0.62))
 	t.text = "菜单"
@@ -1120,40 +1137,90 @@ func _build_pause_panel(layer: CanvasLayer) -> void:
 	var y: float = (50.0 if big else 40.0) + 10.0
 	_make_button(_pause_panel, "继续游戏", fs, Vector2(pad, y), Vector2(bw, bh), toggle_pause)
 	y += bh + gap
+	_make_button(_pause_panel, "重开本关", fs, Vector2(pad, y), Vector2(bw, bh), _pause_reset)
+	y += bh + gap
 	_make_button(_pause_panel, "保存游戏", fs, Vector2(pad, y), Vector2(bw, bh), _menu_save)
 	y += bh + gap
 	_make_button(_pause_panel, "载入游戏", fs, Vector2(pad, y), Vector2(bw, bh), _menu_load)
 	y += bh + gap
-	_make_button(_pause_panel, "重开本关", fs, Vector2(pad, y), Vector2(bw, bh), _pause_reset)
+	_make_button(_pause_panel, "设置", fs, Vector2(pad, y), Vector2(bw, bh), _open_settings)
 	y += bh + gap
 	_make_button(_pause_panel, "退出游戏", fs, Vector2(pad, y), Vector2(bw, bh), _menu_quit)
 	y += bh + gap
-	_pause_mute_btn = _make_button(_pause_panel, "静音：关", fs, Vector2(pad, y), Vector2(bw, bh), _pause_mute)
-	y += bh + gap
-	if not big:
-		_make_button(_pause_panel, "操作设置", fs, Vector2(pad, y), Vector2(bw, bh), _open_keys_panel)   # 触屏没有键盘，这一项只在键鼠菜单里
-		y += bh + gap
-	y += gap * 1.2
-	# ---- 全屏显示：菜单最底下，字号最大（手机上不放大也能一眼看到）----
-	var fsf: int = 36 if big else 22
-	var fh: float = (bh + 24.0) if big else (bh + 8.0)
-	# 自绘大开关（文字 + 滑动开关）：触屏 轨道 96×52、滑块 Ø44、字号 36 —— 一眼能看清开/关
-	_pause_fs_btn = SwitchBtn.new()
-	_pause_fs_btn.font = _font
-	_pause_fs_btn.label = "全屏显示"
-	_pause_fs_btn.fsize = fsf
-	_pause_fs_btn.track_w = 96.0 if big else 64.0
-	_pause_fs_btn.track_h = 52.0 if big else 34.0
-	_pause_fs_btn.position = Vector2(pad, y)
-	_pause_fs_btn.size = Vector2(bw, fh)
-	_pause_fs_btn.switched.connect(_menu_fullscreen)
-	_pause_panel.add_child(_pause_fs_btn)
-	y += fh + 6.0
+	y += gap * 0.4
 	_pause_note = _make_label(_pause_panel, 15 if big else 12, Color(0.64, 0.55, 0.42))
 	_pause_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_pause_note.position = Vector2(pad, y)
 	_pause_note.size = Vector2(bw, 48.0)
-	_pause_panel.size = Vector2(w, y + 48.0 + 14.0)
+	_pause_panel.size = Vector2(w, y + 48.0 + 12.0)
+	_build_settings_panel(layer)
+
+## 「设置」子面板：静音开关 + 全屏开关 + 操作设置（键鼠）+ 返回
+func _build_settings_panel(layer: CanvasLayer) -> void:
+	var big: bool = touch_mode
+	var w: float = 620.0 if big else 460.0
+	var fs: int = 26 if big else 18
+	var bh: float = 66.0 if big else 50.0
+	var gap: float = 10.0 if big else 8.0
+	var pad: float = 30.0 if big else 24.0
+	var bw: float = w - pad * 2.0
+	var swh: float = (bh + 26.0) if big else (bh + 4.0)
+	_settings_panel = Panel.new()
+	_settings_panel.add_theme_stylebox_override("panel", _btn_style(Color(0.17, 0.12, 0.07, 0.97), Color(0.80, 0.63, 0.38), 18))
+	_settings_panel.visible = pause_open and settings_open
+	layer.add_child(_settings_panel)
+	var t := _make_label(_settings_panel, 30 if big else 22, Color(0.95, 0.84, 0.62))
+	t.text = "设置"
+	t.position = Vector2(pad, 14.0)
+	var y: float = (50.0 if big else 40.0) + 10.0
+	_pause_mute_btn = SwitchBtn.new()
+	_pause_mute_btn.font = _font
+	_pause_mute_btn.label = "静音"
+	_pause_mute_btn.fsize = (36 if big else 22)
+	_pause_mute_btn.track_w = 96.0 if big else 64.0
+	_pause_mute_btn.track_h = 52.0 if big else 34.0
+	_pause_mute_btn.position = Vector2(pad, y)
+	_pause_mute_btn.size = Vector2(bw, swh)
+	_pause_mute_btn.switched.connect(_settings_mute)
+	_settings_panel.add_child(_pause_mute_btn)
+	y += swh + gap
+	_pause_fs_btn = SwitchBtn.new()
+	_pause_fs_btn.font = _font
+	_pause_fs_btn.label = "全屏显示"
+	_pause_fs_btn.fsize = (36 if big else 22)
+	_pause_fs_btn.track_w = 96.0 if big else 64.0
+	_pause_fs_btn.track_h = 52.0 if big else 34.0
+	_pause_fs_btn.position = Vector2(pad, y)
+	_pause_fs_btn.size = Vector2(bw, swh)
+	_pause_fs_btn.switched.connect(_menu_fullscreen)
+	_settings_panel.add_child(_pause_fs_btn)
+	y += swh + gap
+	if not big:
+		_make_button(_settings_panel, "操作设置", fs, Vector2(pad, y), Vector2(bw, bh), _open_keys_panel)   # 触屏没有键盘，这一项只在键鼠菜单里
+		y += bh + gap
+	_make_button(_settings_panel, "返回", fs, Vector2(pad, y), Vector2(bw, bh), _close_settings)
+	y += bh + gap
+	_settings_panel.size = Vector2(w, y + 10.0)
+
+func _open_settings() -> void:
+	settings_open = true
+	if _pause_panel != null:
+		_pause_panel.visible = false
+	if _settings_panel != null:
+		_settings_panel.visible = true
+	if _pause_mute_btn != null:
+		_pause_mute_btn.set_on_no_signal(audio != null and audio.muted)
+	if _pause_fs_btn != null:
+		_pause_fs_btn.set_on_no_signal(is_fullscreen())
+	_layout_hud()
+
+func _close_settings() -> void:
+	settings_open = false
+	if _settings_panel != null:
+		_settings_panel.visible = false
+	if pause_open and _pause_panel != null:
+		_pause_panel.visible = true
+	_layout_hud()
 
 # ---------- 操作设置（自定义按键）----------
 func _build_keys_panel(layer: CanvasLayer) -> void:
@@ -1200,6 +1267,8 @@ func _open_keys_panel() -> void:
 	_keys_panel.visible = true
 	if _pause_panel != null:
 		_pause_panel.visible = false
+	if _settings_panel != null:
+		_settings_panel.visible = false
 	_keys_hint_lbl.text = "点一下右边某个键，再按键盘上的新键（Esc 取消）"
 	_refresh_key_btns()
 
@@ -1208,8 +1277,11 @@ func _close_keys_panel() -> void:
 	_rebind_action = ""
 	if _keys_panel != null:
 		_keys_panel.visible = false
-	if pause_open and _pause_panel != null:
-		_pause_panel.visible = true
+	if pause_open:
+		if settings_open and _settings_panel != null:
+			_settings_panel.visible = true
+		elif _pause_panel != null:
+			_pause_panel.visible = true
 	_refresh_key_btns()
 
 func _begin_rebind(id: String) -> void:
@@ -1243,11 +1315,15 @@ func toggle_pause() -> void:
 	if not pause_open and _keys_open:
 		_close_keys_panel()
 	pause_open = not pause_open
-	_pause_panel.visible = pause_open
+	if not pause_open:
+		settings_open = false                       # 关菜单时「设置」也一起收掉
+		if _settings_panel != null:
+			_settings_panel.visible = false
+	_pause_panel.visible = pause_open and not settings_open
 	if pause_open:
 		_close_tips()
 		if _pause_mute_btn != null:
-			_pause_mute_btn.text = "静音：%s" % ("开" if (audio != null and audio.muted) else "关")
+			_pause_mute_btn.set_on_no_signal(audio != null and audio.muted)
 		if _pause_fs_btn != null:
 			_pause_fs_btn.set_on_no_signal(is_fullscreen())
 		if _pause_note != null:
@@ -1261,11 +1337,9 @@ func _pause_reset() -> void:
 	toggle_pause()
 	reset_room()
 
-func _pause_mute() -> void:
-	if audio != null:
+func _settings_mute(on: bool) -> void:
+	if audio != null and audio.muted != on:
 		audio.toggle_mute()
-	if _pause_mute_btn != null:
-		_pause_mute_btn.text = "静音：%s" % ("开" if audio.muted else "关")
 	_update_hud()
 
 # ---------- 存档（存玩家本机：user://save.json）----------
@@ -1370,7 +1444,9 @@ func _apply_saved_state(d: Dictionary) -> void:
 			pump_on = false
 			if _bubbles != null:
 				_bubbles.emitting = false
-		var bd: String = String(l3.get("board_dock", "mid"))
+		var bd: String = String(l3.get("board_dock", "B"))
+		if bd != "A" and bd != "B":
+			bd = "B"
 		if bd == "A" or bd == "B":
 			board_dock = bd
 			if _board != null:
@@ -1522,6 +1598,8 @@ func _layout_hud() -> void:
 			_tip_panel.position = Vector2(minf(752.0, vp.x - _tip_panel.size.x - 22.0), minf(296.0, vp.y - _tip_panel.size.y - 22.0))
 	if _pause_panel != null:
 		_pause_panel.position = Vector2((vp.x - _pause_panel.size.x) * 0.5, (vp.y - _pause_panel.size.y) * 0.5)
+	if _settings_panel != null:
+		_settings_panel.position = Vector2((vp.x - _settings_panel.size.x) * 0.5, (vp.y - _settings_panel.size.y) * 0.5)
 	if _keys_panel != null:
 		_keys_panel.position = Vector2((vp.x - _keys_panel.size.x) * 0.5, (vp.y - _keys_panel.size.y) * 0.5)
 	if _win_bg != null:
@@ -1562,30 +1640,32 @@ func _refresh_tips() -> void:
 		return
 	var layers: Array = _tip_layers()
 	var n: int = clampi(tips_unlocked, 1, layers.size())
-	var lines: Array = []
-	for i in range(n):
-		lines.append("· " + String(layers[i]))
-	var txt: String = "\n".join(lines)
+	# 一次只显示一条：新解锁的那条整块盖掉上一条（不再把看过的都堆在一起）
+	var txt: String = String(layers[n - 1])
 	_tip_text.text = txt
-	# 自动排版：文本多高面板就多高（页脚跟着往下推）→ 四层全展开也不会溢出黑框
-	var tw: float = 516.0
-	var th: float = 17.0
+	var tw: float = 496.0
+	var th: float = 26.0
 	if _font != null:
 		th = _font.get_multiline_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, tw, 17).y
-	var h: float = maxf(th + 4.0, 40.0)
-	_tip_text.size = Vector2(tw, h)
-	_tip_text.size = Vector2(tw, h)        # 同上：autowrap Label 要连设两次 size 才稳定
-	_tip_count.text = "已看 %d / %d 条" % [n, layers.size()]
+	th = maxf(th, 26.0)
+	_tip_text.position = Vector2(16.0, 16.0)
+	_tip_text.size = Vector2(tw, th)
+	_tip_text.size = Vector2(tw, th)          # 同上：autowrap Label 要连设两次 size 才稳定
+	var ch: float = th + 34.0
+	if _tip_card != null:
+		_tip_card.position = Vector2(16.0, 46.0)
+		_tip_card.size = Vector2(528.0, ch)
+	var foot_y: float = 46.0 + ch + 10.0
+	_tip_count.text = "第 %d / %d 条" % [n, layers.size()]
 	_tip_more.text = ("再看一条" if touch_mode else "再看一条  H") if n < layers.size() else ("收起" if touch_mode else "收起  H")
 	if _tip_more.text.begins_with("收起") and touch_mode and _tip_close_btn != null:
 		_tip_more.visible = false        # 触屏：右上角已经有「收起」，底下这个就不重复了
 	else:
 		_tip_more.visible = true
-	var foot_y: float = 52.0 + h + 6.0
-	_tip_count.position = Vector2(22.0, foot_y)
-	_tip_more.position = Vector2(_tip_panel.size.x - 22.0 - 180.0, foot_y - 8.0)
+	_tip_count.position = Vector2(22.0, foot_y + 10.0)
+	_tip_more.position = Vector2(_tip_panel.size.x - 22.0 - 180.0, foot_y)
 	if _tip_esc_lbl != null:
-		_tip_esc_lbl.position = Vector2(22.0, foot_y + 40.0)
+		_tip_esc_lbl.position = Vector2(22.0, foot_y + 46.0)
 	if _tip_close_btn != null:
 		_tip_close_btn.position = Vector2(_tip_panel.size.x - 22.0 - 96.0, 10.0)
 	var ph: float = foot_y + 44.0 + 16.0
@@ -1599,7 +1679,7 @@ func _tip_layers() -> Array:
 	if level == 3:
 		return [
 			"目标：逃出这个房间——门打不开，三只都得翻出窗户、落到窗外的雨棚上。",
-			"观察：房门把手太高、门底塞死了；夜里屋里只有鱼缸的灯亮着。窗边柜台上嵌着一口鱼缸，水是满的，缸里的水泵还在转（水在流）；窗上还吸着一层纱窗。地上散着三块高低不同的积木；柜子前还有一摞绘本和一只矮脚凳——柜台面很高，得一级一级垫上去。",
+			"观察：房门把手太高、门底塞死了；夜里屋里只有鱼缸的灯亮着。窗边柜台上嵌着一口很长的鱼缸，水是满的，缸底有个滤筒还在转、冒着泡，水面上漂着一块小小的泡沫板；窗上还吸着一层纱窗。地上散着三块高低不同的积木；柜子前还有一摞绘本和一只矮脚凳——柜台面很高，得一级一级垫上去。",
 			"三只的天性：纸人最轻，但一沾水就软；木人会浮在水面上；金属人最重，沉得下去，也推得动地上的积木——而且他是铁做的，会被磁铁吸住。鱼缸的边沿又窄又滑，别想从边沿绕过去。",
 			"下一步：" + _tip_next_step(),
 		]
@@ -1624,12 +1704,12 @@ func _tip_next_step() -> String:
 			if not _l3_stairs_built():
 				return "先上柜台面：切金属人（3）→ 把地上那三块积木推到柜子跟前，排成从低到高的台阶（矮的在外、高的靠里）→ 再上绘本摞、矮脚凳、柜台面。"
 			return "切金属人（3）→ 从柜台面跳进缸里，沉到缸底走到滤筒旁按 F 把水泵关掉（水静了，泡沫板才推得动）。"
-		if board_dock == "mid":
-			return "切木人（2）→ 走下水、浮在水面上（你浮得起来）→ 靠近漂着的泡沫板按 F，把它推到自己这头的池边。"
+		if not _paper_on_board() and board_dock == "B":
+			return "切木人（2）→ 走下水、浮在水面上（你浮得起来）→ 靠近漂在 B 那头的泡沫板按 F，把它推到 A 码头这边来。"
 		if board_dock == "A" and not _paper_on_board():
-			return "切纸人（1）→ 走到池边（A 码头）→ 踩上那块泡沫板（只有你最轻，板不沉）。"
+			return "切纸人（1）→ 走到 A 码头 → 踩上靠在这边的泡沫板（只有你最轻，板不沉）。"
 		if board_dock == "A":
-			return "切木人（2）→ 在水里靠近泡沫板按 F：推着板、把纸人一起渡到对岸（B 码头）。"
+			return "切木人（2）→ 在水里靠近泡沫板按 F：连板带纸人一起渡到对岸（B 码头）。"
 		if not wood_at_b:
 			return "纸人已经过了：木人从水里游到 B 这头爬上来；金属人沿着缸里的两级台阶爬出缸。三只都到 B 码头。"
 		if screen_state == "on":
@@ -1728,6 +1808,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif kc == KEY_ESCAPE:
 		if tips_open:
 			_close_tips()
+		elif settings_open:
+			_close_settings()
 		else:
 			toggle_pause()
 
@@ -3030,7 +3112,7 @@ func _paper_on_board() -> bool:
 	var p = chars.get(1)
 	if p == null or _board == null:
 		return false
-	return absf(p.position.x - _board.position.x) < 0.62 and absf(p.position.z - _board.position.z) < 0.45 and p.position.y > L3_WATER_Y - 0.32 and p.position.y < L3_WATER_Y + 0.25
+	return absf(p.position.x - _board.position.x) < L3_BOARD_HX + 0.17 and absf(p.position.z - _board.position.z) < L3_BOARD_HZ + 0.14 and p.position.y > L3_WATER_Y - 0.32 and p.position.y < L3_WATER_Y + 0.25
 
 func _build_room3() -> void:
 	var wood := Color(0.62, 0.44, 0.28)
@@ -3046,9 +3128,9 @@ func _build_room3() -> void:
 	_add_box(_lvl, Vector3(0, -0.1, -2.15), Vector3(22.4, 5.2, 0.3), wallc, true, "WallBack3", false)
 	_add_box(_lvl, Vector3(-11.15, -0.1, 4.0), Vector3(0.3, 5.2, 12.4), wallc, true, "WallLeft3", false)
 	_add_box(_lvl, Vector3(11.15, -1.45, 4.0), Vector3(0.3, 2.5, 12.4), wallc, true, "WallRight3Low", false)
-	_add_box(_lvl, Vector3(11.15, 1.15, 1.1), Vector3(0.3, 2.7, 6.3), wallc, true, "WallRight3A", false)
-	_add_box(_lvl, Vector3(11.15, 1.15, 7.88), Vector3(0.3, 2.7, 4.65), wallc, true, "WallRight3B", false)
-	_add_box(_lvl, Vector3(11.15, 1.875, 4.9), Vector3(0.3, 1.25, 1.4), wallc, true, "WallRight3Top", false)
+	_add_box(_lvl, Vector3(11.15, 1.15, 0.975), Vector3(0.3, 2.7, 6.05), wallc, true, "WallRight3A", false)
+	_add_box(_lvl, Vector3(11.15, 1.15, 8.1), Vector3(0.3, 2.7, 4.2), wallc, true, "WallRight3B", false)
+	_add_box(_lvl, Vector3(11.15, 1.875, 5.0), Vector3(0.3, 1.25, 2.0), wallc, true, "WallRight3Top", false)
 	# 踢脚线（视觉）
 	_add_box(_lvl, Vector3(0, L3_FLOOR_Y + 0.18, -1.96), Vector3(22.0, 0.36, 0.1), white, false, "Skirt3B")
 	_add_box(_lvl, Vector3(-10.96, L3_FLOOR_Y + 0.18, 4.0), Vector3(0.1, 0.36, 12.0), white, false, "Skirt3L")
@@ -3116,35 +3198,34 @@ func _build_room3() -> void:
 		var bh: float = float(L3_BLOCK_H[i])
 		var bpos := Vector3(bhome3[i].x, L3_FLOOR_Y + bh * 0.5, bhome3[i].z)
 		var bnd: Node3D = _add_box(_lvl, bpos, Vector3(0.62, bh, 0.62), bcols3[i], true, "PushBlock3%d" % i)
-		_add_box(bnd, Vector3(0.0, bh * 0.5 - 0.025, 0.0), Vector3(0.56, 0.05, 0.56), Color(0.96, 0.93, 0.84), false, "PushBlock3%dCap" % i)
 		_l3_blocks.append({"node": bnd, "h": bh, "half": L3_BLOCK_HALF})
 	# ---- 鱼缸柜（沿右墙；台面 y=−0.9）----
 	var cabc := Color(0.55, 0.62, 0.58)
-	_add_box(_lvl, Vector3(9.8, -2.225, 3.3), Vector3(1.6, 0.95, 4.6), Color(0.46, 0.40, 0.31), true, "CabBody3Low")      # 从地板到缸底 −1.75（z 1.0..5.6）
-	_add_box(_lvl, Vector3(9.8, -1.325, 1.3), Vector3(1.6, 0.85, 0.6), cabc, true, "CabDockA3")                       # A 码头（z 1.0..1.6）
+	_add_box(_lvl, Vector3(9.8, -2.225, 1.85), Vector3(1.6, 0.95, 7.5), Color(0.46, 0.40, 0.31), true, "CabBody3Low")    # 从地板到缸底 −1.75（z −1.9..5.6）
+	_add_box(_lvl, Vector3(9.8, -1.325, -1.25), Vector3(1.6, 0.85, 1.3), cabc, true, "CabDockA3")                     # A 码头（z −1.9..−0.6）
 	_add_box(_lvl, Vector3(9.8, -1.325, 5.1), Vector3(1.6, 0.85, 1.0), cabc, true, "CabDockB3")                       # B 码头（z 4.6..5.6）
-	_add_box(_lvl, Vector3(9.05, -1.325, 3.1), Vector3(0.1, 0.85, 3.0), cabc, true, "TankWall3F", false)
-	_add_box(_lvl, Vector3(10.55, -1.325, 3.1), Vector3(0.1, 0.85, 3.0), cabc, true, "TankWall3B", false)
-	_add_glass(_lvl, Vector3(9.02, -1.325, 3.1), Vector3(0.06, 0.8, 2.9), "TankGlass3F", 0.24)
-	_add_glass(_lvl, Vector3(10.52, -1.325, 3.1), Vector3(0.06, 0.8, 2.9), "TankGlass3B", 0.24)
-	_add_box(_lvl, Vector3(10.9, -1.8, 3.3), Vector3(0.2, 1.8, 4.6), Color(0.43, 0.37, 0.29), true, "CabGap3")         # 柜与墙之间填实（只留 0.2 窄台）
-	_add_box(_lvl, Vector3(10.7, -1.8, 3.3), Vector3(0.2, 1.8, 4.6), Color(0.50, 0.55, 0.50), true, "CabBackFill3")    # 再填一块：把柜后那条窄台收窄到 0.2
-	_add_box(_lvl, Vector3(10.75, -0.55, 4.9), Vector3(0.5, 0.7, 1.4), Color(0.90, 0.87, 0.80), true, "WindowSill3")
+	_add_box(_lvl, Vector3(9.05, -1.325, 2.0), Vector3(0.1, 0.85, 5.2), cabc, true, "TankWall3F", false)
+	_add_box(_lvl, Vector3(10.55, -1.325, 2.0), Vector3(0.1, 0.85, 5.2), cabc, true, "TankWall3B", false)
+	_add_glass(_lvl, Vector3(9.02, -1.325, 2.0), Vector3(0.06, 0.8, 5.14), "TankGlass3F", 0.24)
+	_add_glass(_lvl, Vector3(10.52, -1.325, 2.0), Vector3(0.06, 0.8, 5.14), "TankGlass3B", 0.24)
+	_add_box(_lvl, Vector3(10.9, -1.8, 1.85), Vector3(0.2, 1.8, 7.5), Color(0.43, 0.37, 0.29), true, "CabGap3")         # 柜与墙之间填实（只留 0.2 窄台）
+	_add_box(_lvl, Vector3(10.7, -1.8, 1.85), Vector3(0.2, 1.8, 7.5), Color(0.50, 0.55, 0.50), true, "CabBackFill3")    # 再填一块：把柜后那条窄台收窄到 0.2
+	_add_box(_lvl, Vector3(10.75, -0.55, 5.0), Vector3(0.5, 0.7, 2.1), Color(0.90, 0.87, 0.80), true, "WindowSill3")
 	_add_box(_lvl, L3_SILLBOX_POS, Vector3(0.55, 0.35, 0.5), Color(0.78, 0.62, 0.44), true, "SillBox3")                  # B 码头 → 窗台 的半级（顶 −0.55）
 	# 缸内：砂 / 水 / 水面 / 沉木 / 水草 / 出水台阶 / 滤筒 / 气泡 / 鱼
-	_add_box(_lvl, Vector3(9.8, -1.72, 3.1), Vector3(1.34, 0.06, 2.9), Color(0.88, 0.82, 0.66), false, "TankSand3")
-	_add_box(_lvl, Vector3(9.8, -1.40, 3.1), Vector3(1.38, 0.68, 2.94), Color(0.34, 0.70, 0.86), false, "TankWater3", true, 0.0, 0.28)
-	_water_surf = _add_box(_lvl, Vector3(9.8, L3_WATER_Y - 0.02, 3.1), Vector3(1.38, 0.03, 2.94), Color(0.62, 0.90, 0.98), false, "TankSurface3", true, 0.0, 0.52)
-	_add_box(_lvl, Vector3(9.45, -1.60, 3.35), Vector3(1.0, 0.26, 0.28), Color(0.40, 0.29, 0.20), false, "TankDriftwood3")
+	_add_box(_lvl, Vector3(9.8, -1.72, 2.0), Vector3(1.34, 0.06, 5.1), Color(0.88, 0.82, 0.66), false, "TankSand3")
+	_add_box(_lvl, Vector3(9.8, -1.40, 2.0), Vector3(1.38, 0.68, 5.14), Color(0.34, 0.70, 0.86), false, "TankWater3", true, 0.0, 0.28)
+	_water_surf = _add_box(_lvl, Vector3(9.8, L3_WATER_Y - 0.02, 2.0), Vector3(1.38, 0.03, 5.14), Color(0.62, 0.90, 0.98), false, "TankSurface3", true, 0.0, 0.52)
+	_add_box(_lvl, Vector3(9.45, -1.60, 1.30), Vector3(1.0, 0.26, 0.28), Color(0.40, 0.29, 0.20), false, "TankDriftwood3")
 	for i in range(3):
-		_add_box(_lvl, Vector3(10.28, -1.52, 3.75 + float(i) * 0.22), Vector3(0.06, 0.5 + 0.06 * float(i), 0.06), Color(0.32, 0.58, 0.34), false, "TankWeed3_%d" % i)
-	_add_box(_lvl, Vector3(9.8, -1.60, 4.12), Vector3(1.0, 0.30, 0.26), Color(0.60, 0.60, 0.56), true, "TankStep3A")    # 出水台阶①（顶 −1.45）
-	_add_box(_lvl, Vector3(9.8, -1.45, 4.42), Vector3(1.0, 0.60, 0.24), Color(0.60, 0.60, 0.56), true, "TankStep3B")    # 出水台阶②（顶 −1.15）
+		_add_box(_lvl, Vector3(10.30, -1.52, 2.55 + float(i) * 0.22), Vector3(0.06, 0.5 + 0.06 * float(i), 0.06), Color(0.32, 0.58, 0.34), false, "TankWeed3_%d" % i)
+	_add_box(_lvl, Vector3(10.10, -1.60, 4.12), Vector3(0.70, 0.30, 0.26), Color(0.60, 0.60, 0.56), true, "TankStep3A")    # 出水台阶①（顶 −1.45；在金属人泳道那侧）
+	_add_box(_lvl, Vector3(10.10, -1.45, 4.42), Vector3(0.70, 0.60, 0.24), Color(0.60, 0.60, 0.56), true, "TankStep3B")   # 出水台阶②（顶 −1.15）
 	_pump = _add_box(_lvl, L3_PUMP_POS, Vector3(0.34, 0.32, 0.34), Color(0.22, 0.24, 0.28), false, "Pump3")
 	_add_box(_pump, Vector3(0.0, 0.2, 0.0), Vector3(0.12, 0.08, 0.12), Color(0.95, 0.80, 0.30), false, "PumpSwitch3")
 	_bubbles = CPUParticles3D.new()
 	_bubbles.name = "TankBubbles3"
-	_bubbles.position = Vector3(10.15, -1.52, 1.95)
+	_bubbles.position = Vector3(L3_PUMP_POS.x, -1.52, L3_PUMP_POS.z)
 	_bubbles.amount = 16
 	_bubbles.lifetime = 1.5
 	_bubbles.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
@@ -3180,61 +3261,61 @@ func _build_room3() -> void:
 		fm.scale = Vector3(1.0, 1.0, 2.2)
 		fm.material_override = _mat(Color(0.95, 0.55, 0.24) if fi == 0 else Color(0.93, 0.86, 0.60), 0.6)
 		fm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var fbase := Vector3(9.7 + 0.25 * float(fi), -1.38 - 0.11 * float(fi), 2.9 + 0.5 * float(fi))
+		var fbase := Vector3(9.62 + 0.30 * float(fi), -1.38 - 0.11 * float(fi), 1.05 + 0.85 * float(fi))
 		fm.position = fbase
 		_lvl.add_child(fm)
 		_fish.append({"node": fm, "base": fbase, "ph": 1.6 * float(fi) + 0.4})
 	# 鱼缸灯（夹在 A 码头柜沿，冷蓝绿 —— 夜里屋里唯一亮源）
-	_add_box(_lvl, Vector3(9.9, -0.70, 1.34), Vector3(0.06, 0.06, 0.5), Color(0.24, 0.26, 0.30), false, "TankLampArm3")
-	var head := _add_box(_lvl, Vector3(9.9, -0.66, 1.66), Vector3(1.0, 0.07, 0.26), Color(0.20, 0.22, 0.26), false, "TankLampHead3")
+	_add_box(_lvl, Vector3(9.9, -0.70, -0.86), Vector3(0.06, 0.06, 0.5), Color(0.24, 0.26, 0.30), false, "TankLampArm3")
+	var head := _add_box(_lvl, Vector3(9.9, -0.66, -0.54), Vector3(1.0, 0.07, 0.26), Color(0.20, 0.22, 0.26), false, "TankLampHead3")
 	var l3l := OmniLight3D.new()
 	l3l.name = "TankLight3"
-	l3l.position = Vector3(9.9, -0.52, 3.0)
+	l3l.position = Vector3(9.9, -0.52, 1.4)
 	l3l.light_color = Color(0.42, 0.86, 1.0)
 	l3l.light_energy = 2.6
-	l3l.omni_range = 7.5
+	l3l.omni_range = 9.5
 	l3l.omni_attenuation = 1.4
 	_lvl.add_child(l3l)
 	_l3_room_light = l3l
 	# 泡沫板（浮在水面；推 A / B 码头）—— 板面 y=−1.04
-	_board = _add_box(_lvl, Vector3(9.8, L3_WATER_Y - 0.04, L3_BOARD_Z_MID), Vector3(1.1, 0.08, 0.7), Color(0.95, 0.94, 0.88), true, "FloatBoard3")
+	_board = _add_box(_lvl, Vector3(L3_BOARD_X, L3_WATER_Y - 0.04, L3_BOARD_Z_B), Vector3(L3_BOARD_HX * 2.0, 0.08, L3_BOARD_HZ * 2.0), Color(0.95, 0.94, 0.88), true, "FloatBoard3")
 	_board_from = _board.position
-	for bx in [-0.3, 0.3]:
-		_add_box(_board, Vector3(float(bx), 0.05, 0.0), Vector3(0.16, 0.02, 0.5), Color(0.78, 0.76, 0.68), false, "BoardPad3_%d" % int(bx * 10))
+	for bz in [-1.0, 1.0]:
+		_add_box(_board, Vector3(0.0, 0.045, 0.12 * float(bz)), Vector3(0.12, 0.02, 0.14), Color(0.78, 0.76, 0.68), false, "BoardPad3_%d" % int(bz))
 	# ---- 窗：白框 + 两扇推拉玻璃（前扇可滑开）+ 室内侧磁吸纱窗 ----
-	_add_box(_lvl, Vector3(11.08, 0.575, 4.21), Vector3(0.18, 1.46, 0.09), white, false, "WinFrame3A")
-	_add_box(_lvl, Vector3(11.08, 0.575, 5.59), Vector3(0.18, 1.46, 0.09), white, false, "WinFrame3B")
-	_add_box(_lvl, Vector3(11.08, 1.29, 4.9), Vector3(0.18, 0.09, 1.46), white, false, "WinFrame3T")
-	_add_box(_lvl, Vector3(11.08, -0.16, 4.9), Vector3(0.18, 0.09, 1.46), white, false, "WinFrame3Bot")
-	_win_sash = _add_box(_lvl, Vector3(11.05, 0.575, 4.575), Vector3(0.05, 1.35, 0.66), Color(0.74, 0.90, 0.98), true, "WinSash3A")
+	_add_box(_lvl, Vector3(11.08, 0.575, 3.96), Vector3(0.18, 1.46, 0.09), white, false, "WinFrame3A")
+	_add_box(_lvl, Vector3(11.08, 0.575, 6.04), Vector3(0.18, 1.46, 0.09), white, false, "WinFrame3B")
+	_add_box(_lvl, Vector3(11.08, 1.29, 5.0), Vector3(0.18, 0.09, 2.08), white, false, "WinFrame3T")
+	_add_box(_lvl, Vector3(11.08, -0.16, 5.0), Vector3(0.18, 0.09, 2.08), white, false, "WinFrame3Bot")
+	_win_sash = _add_box(_lvl, Vector3(11.05, 0.575, L3_WIN_SASH_Z), Vector3(0.05, 1.35, 0.90), Color(0.74, 0.90, 0.98), true, "WinSash3A")
 	_set_mesh_mat(_win_sash, _glass_mat(0.42, Color(0.72, 0.86, 0.98)))
 	# 窗扇的白边（跟着窗扇一起滑，滑开时一眼看得出）
-	_add_box(_win_sash, Vector3(0.0, 0.675, 0.0), Vector3(0.08, 0.07, 0.68), white, false, "WinSash3AFrameT")
-	_add_box(_win_sash, Vector3(0.0, -0.675, 0.0), Vector3(0.08, 0.07, 0.68), white, false, "WinSash3AFrameB")
-	_add_box(_win_sash, Vector3(0.0, 0.0, 0.33), Vector3(0.08, 1.35, 0.07), white, false, "WinSash3AFrameZ0")
-	_add_box(_win_sash, Vector3(0.0, 0.0, -0.33), Vector3(0.08, 1.35, 0.07), white, false, "WinSash3AFrameZ1")
-	_add_box(_lvl, Vector3(11.06, 0.575, 5.225), Vector3(0.05, 1.35, 0.66), Color(0.74, 0.90, 0.98), true, "WinSash3B", false)
-	_add_box(_lvl, Vector3(11.02, 0.575, 5.225), Vector3(0.03, 1.33, 0.62), Color(0.74, 0.90, 0.98), false, "WinSash3BGlass", true, 0.0, 0.42)
-	_add_box(_lvl, Vector3(11.0, 1.215, 5.225), Vector3(0.06, 0.07, 0.68), white, false, "WinSash3BFrameT")
-	_add_box(_lvl, Vector3(11.0, -0.065, 5.225), Vector3(0.06, 0.07, 0.68), white, false, "WinSash3BFrameB")
+	_add_box(_win_sash, Vector3(0.0, 0.675, 0.0), Vector3(0.08, 0.07, 0.92), white, false, "WinSash3AFrameT")
+	_add_box(_win_sash, Vector3(0.0, -0.675, 0.0), Vector3(0.08, 0.07, 0.92), white, false, "WinSash3AFrameB")
+	_add_box(_win_sash, Vector3(0.0, 0.0, 0.45), Vector3(0.08, 1.35, 0.07), white, false, "WinSash3AFrameZ0")
+	_add_box(_win_sash, Vector3(0.0, 0.0, -0.45), Vector3(0.08, 1.35, 0.07), white, false, "WinSash3AFrameZ1")
+	_add_box(_lvl, Vector3(11.06, 0.575, L3_WIN_FIX_Z), Vector3(0.05, 1.35, 0.90), Color(0.74, 0.90, 0.98), true, "WinSash3B", false)
+	_add_box(_lvl, Vector3(11.02, 0.575, L3_WIN_FIX_Z), Vector3(0.03, 1.33, 0.86), Color(0.74, 0.90, 0.98), false, "WinSash3BGlass", true, 0.0, 0.42)
+	_add_box(_lvl, Vector3(11.0, 1.215, L3_WIN_FIX_Z), Vector3(0.06, 0.07, 0.92), white, false, "WinSash3BFrameT")
+	_add_box(_lvl, Vector3(11.0, -0.065, L3_WIN_FIX_Z), Vector3(0.06, 0.07, 0.92), white, false, "WinSash3BFrameB")
 	# 纱窗（整片：网 + 四边磁条）
 	_screen = Node3D.new()
 	_screen.name = "Screen3"
 	_screen.position = L3_SCREEN_POS
 	_lvl.add_child(_screen)
-	_add_box(_screen, Vector3.ZERO, Vector3(0.02, 1.36, 1.34), Color(0.82, 0.84, 0.88), false, "ScreenMesh3", true, 0.0, 0.42)
+	_add_box(_screen, Vector3.ZERO, Vector3(0.02, 1.36, 2.02), Color(0.82, 0.84, 0.88), false, "ScreenMesh3", true, 0.0, 0.42)
 	var magc := Color(0.24, 0.26, 0.30)
-	_add_box(_screen, Vector3(0.02, 0.70, 0.0), Vector3(0.05, 0.08, 1.36), magc, false, "ScreenMagT")
-	_add_box(_screen, Vector3(0.02, -0.70, 0.0), Vector3(0.05, 0.08, 1.36), magc, false, "ScreenMagB")
-	_add_box(_screen, Vector3(0.02, 0.0, 0.68), Vector3(0.05, 1.36, 0.08), magc, false, "ScreenMagZ0")
-	_add_box(_screen, Vector3(0.02, 0.0, -0.68), Vector3(0.05, 1.36, 0.08), magc, false, "ScreenMagZ1")
-	for mi in range(3):
-		_add_box(_screen, Vector3(0.045, 0.70, -0.42 + float(mi) * 0.42), Vector3(0.03, 0.1, 0.16), Color(0.12, 0.13, 0.15), false, "ScreenMagBoltT%d" % mi)
-		_add_box(_screen, Vector3(0.045, -0.70, -0.42 + float(mi) * 0.42), Vector3(0.03, 0.1, 0.16), Color(0.12, 0.13, 0.15), false, "ScreenMagBoltB%d" % mi)
+	_add_box(_screen, Vector3(0.02, 0.70, 0.0), Vector3(0.05, 0.08, 2.04), magc, false, "ScreenMagT")
+	_add_box(_screen, Vector3(0.02, -0.70, 0.0), Vector3(0.05, 0.08, 2.04), magc, false, "ScreenMagB")
+	_add_box(_screen, Vector3(0.02, 0.0, 1.02), Vector3(0.05, 1.36, 0.08), magc, false, "ScreenMagZ0")
+	_add_box(_screen, Vector3(0.02, 0.0, -1.02), Vector3(0.05, 1.36, 0.08), magc, false, "ScreenMagZ1")
+	for mi in range(4):
+		_add_box(_screen, Vector3(0.045, 0.70, -0.72 + float(mi) * 0.48), Vector3(0.03, 0.1, 0.16), Color(0.12, 0.13, 0.15), false, "ScreenMagBoltT%d" % mi)
+		_add_box(_screen, Vector3(0.045, -0.70, -0.72 + float(mi) * 0.48), Vector3(0.03, 0.1, 0.16), Color(0.12, 0.13, 0.15), false, "ScreenMagBoltB%d" % mi)
 	# 窗外月光（纱窗塌下来后变亮）
 	var ml := OmniLight3D.new()
 	ml.name = "MoonLight3"
-	ml.position = Vector3(11.9, 0.7, 4.9)
+	ml.position = Vector3(11.9, 0.7, 5.0)
 	ml.light_color = Color(0.86, 0.92, 1.0)
 	ml.light_energy = 0.55
 	ml.omni_range = 6.5
@@ -3352,9 +3433,9 @@ func _l3_paper_wet(c) -> void:
 func _l3_ledge_dir(p: Vector3) -> float:
 	if p.y < -1.04 or p.y > -0.76:
 		return 0.0
-	if p.x > 8.97 and p.x < 9.34 and p.z > 1.62 and p.z < 4.60:      # 缸前那条 0.1 宽的薄沿（含踩在沿边外探的部分）
+	if p.x > 8.97 and p.x < 9.34 and p.z > L3_TANK_Z0 + 0.02 and p.z < L3_TANK_Z1 - 0.02:      # 缸前那条 0.1 宽的薄沿（含踩在沿边外探的部分）
 		return 1.0
-	if p.x > 10.64 and p.x < 11.02 and p.z > 0.96 and p.z < 4.20:    # 缸后靠墙那条 0.2 宽的窄台
+	if p.x > 10.64 and p.x < 11.02 and p.z > L3_CAB_Z0 + 0.05 and p.z < L3_TANK_Z1 - 0.40:    # 缸后靠墙那条 0.2 宽的窄台
 		return -1.0
 	return 0.0
 
@@ -3362,7 +3443,7 @@ func _l3_ledge_dir(p: Vector3) -> float:
 func _l3_safe_dry(p: Vector3) -> bool:
 	if _l3_ledge_dir(p) != 0.0:
 		return false
-	if p.x > 8.97 and p.x < 11.02 and p.z > 1.58 and p.z < 4.62:
+	if p.x > 8.97 and p.x < 11.02 and p.z > L3_TANK_Z0 - 0.02 and p.z < L3_TANK_Z1 + 0.02:
 		return false
 	return true
 
@@ -3437,7 +3518,7 @@ func _l3_stairs_built() -> bool:
 		var nd: Node3D = b["node"]
 		if nd == null:
 			return false
-		if nd.position.x < 5.6 or nd.position.x > 8.4 or nd.position.z < 0.8 or nd.position.z > 2.2:
+		if nd.position.x < 5.6 or nd.position.x > 8.4 or nd.position.z < L3_STAIR_Z - 0.7 or nd.position.z > L3_STAIR_Z + 0.7:
 			return false
 	return true
 
@@ -3535,64 +3616,40 @@ func _l3_pump_off(c) -> void:
 	_toast("水泵停了，水面静下来了")
 	get_tree().create_timer(0.25).timeout.connect(_on_action_done.bind(c))
 
-## 木人在水里推泡沫板
+## 木人在水里推泡沫板：推一下 → 板滑到另一头的码头（带不带纸人都一样；来回都能推，不会卡死）
 func _l3_board_action(c) -> void:
 	if pump_on:
 		_toast("水流太急，板被顶住了")
 		return
-	var my_dock: String = "B" if c.position.z > 3.1 else "A"
-	if _paper_on_board():
-		_l3_ferry(c)
-		return
-	if board_dock == my_dock:
-		_toast("板已经靠在这头的码头了")
-		return
-	var tz: float = L3_BOARD_Z_A if my_dock == "A" else L3_BOARD_Z_B
+	var to_dock: String = "A" if board_dock == "B" else "B"
+	var tz: float = L3_BOARD_Z_A if to_dock == "A" else L3_BOARD_Z_B
+	var dz: float = tz - float(_board.position.z)
+	var paper = chars.get(1)
+	var carrying: bool = _paper_on_board()
 	busy = true
 	c.frozen = true
 	c.velocity = Vector3.ZERO
+	if carrying and paper != null:
+		paper.frozen = true
+		paper.velocity = Vector3.ZERO
 	audio.play("slip", 0.9, -8.0)
 	var tw := create_tween()
-	tw.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	tw.tween_property(_board, "position:z", tz, 0.6)
-	tw.tween_callback(_l3_board_docked.bind(c, my_dock))
-
-func _l3_board_docked(c, dock: String) -> void:
-	board_dock = dock
-	_toast("泡沫板靠到 %s 码头了" % dock)
-	_on_action_done(c)
-
-## 摆渡：木人推着板、板载着纸人，一起滑到对岸的码头
-func _l3_ferry(c) -> void:
-	if _board == null or not chars.has(1):
-		return
-	var paper = chars[1]
-	var from_z: float = _board.position.z
-	var to_z: float = L3_BOARD_Z_B if from_z < 3.1 else L3_BOARD_Z_A
-	var dz: float = to_z - from_z
-	var dock_to: String = "B" if to_z > 3.1 else "A"
-	busy = true
-	c.frozen = true
-	paper.frozen = true
-	c.velocity = Vector3.ZERO
-	paper.velocity = Vector3.ZERO
-	audio.play("slip", 0.8, -6.0)
-	var tw := create_tween()
 	tw.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	tw.tween_property(_board, "position:z", to_z, 1.1)
-	tw.parallel().tween_property(paper, "position:z", paper.position.z + dz, 1.1)
-	tw.parallel().tween_property(c, "position:z", c.position.z + dz, 1.1)
-	tw.tween_property(_board, "position:y", L3_WATER_Y - 0.075, 0.14)
-	tw.parallel().tween_property(paper, "position:y", L3_WATER_Y - 0.04, 0.14)
-	tw.tween_property(_board, "position:y", L3_WATER_Y - 0.04, 0.22)
-	tw.parallel().tween_property(paper, "position:y", L3_WATER_Y + 0.0, 0.22)
-	tw.tween_callback(_l3_ferry_done.bind(c, paper, dock_to))
+	tw.tween_property(_board, "position:z", tz, 0.85)
+	if carrying and paper != null:
+		tw.parallel().tween_property(paper, "position:z", paper.position.z + dz, 0.85)
+	tw.tween_callback(_l3_board_docked.bind(c, to_dock, carrying))
 
-func _l3_ferry_done(c, paper, dock: String) -> void:
+func _l3_board_docked(c, dock: String, carrying: bool) -> void:
 	board_dock = dock
-	paper.frozen = false
+	if carrying:
+		_toast("渡过去了——板靠到 %s 码头了" % dock)
+	else:
+		_toast("泡沫板滑到 %s 码头了" % dock)
 	_on_action_done(c)
-	_toast("渡过去了——板靠到对岸的码头了")
+	var paper = chars.get(1)
+	if paper != null:
+		paper.frozen = false
 
 ## 第三关此刻离当前角色最近、能按 F 的机关
 func _l3_action_key(c) -> String:
@@ -3611,9 +3668,8 @@ func _l3_action_key(c) -> String:
 	if _board != null and p.y < -1.0:
 		d = Vector2(p.x, p.z).distance_to(Vector2(_board.position.x, _board.position.z))
 		if d <= 1.15 and d < best_d:
-			if board_dock != "B" or not _paper_on_board():
-				best = "board"
-				best_d = d
+			best = "board"
+			best_d = d
 	if screen_state == "attached" and p.y > -0.7:
 		d = Vector2(p.x, p.z).distance_to(Vector2(L3_SCREEN_POS.x, L3_SCREEN_POS.z))
 		if d <= 1.6 and d < best_d and c.kind != 3:

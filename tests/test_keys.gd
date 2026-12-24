@@ -3,6 +3,7 @@ extends SceneTree
 ##   godot --headless --path . --script res://tests/test_keys.gd
 
 const MainScript = preload("res://src/main.gd")
+const SwitchBtn2 = preload("res://src/switch_btn.gd")
 
 var checks := 0
 var failures := 0
@@ -66,17 +67,21 @@ func _run() -> void:
 	_ok(kh.size.x > 500.0 and kh.position.x < 60.0 and absf(kh.position.y + kh.size.y - (vp.y - 18.0)) < 6.0, "键帽条在画面左下角（x=%.0f y=%.0f 宽 %.0f）" % [kh.position.x, kh.position.y, kh.size.x])
 	_ok(kh.position.x + kh.size.x < vp.x - 200.0, "键帽条不压到右下角的「提示」按钮")
 
-	# ---------- 菜单里有「操作设置」，且靠下 ----------
+	# ---------- 菜单 → 设置 → 操作设置 ----------
 	main.toggle_pause()
+	await _frames(4)
+	main._open_settings()
 	await _frames(4)
 	var names: Array = []
 	var ys := {}
-	for ch in main._pause_panel.get_children():
-		if ch is Button:
+	for ch in main._settings_panel.get_children():
+		if ch is Button and not (ch is SwitchBtn2):
 			names.append(String((ch as Button).text))
 			ys[String((ch as Button).text)] = (ch as Control).position.y
-	_ok(names.has("操作设置"), "Esc 菜单里有「操作设置」")
-	_ok(ys.get("操作设置", 0.0) > ys.get("保存游戏", 0.0) and ys.get("操作设置", 0.0) < main._pause_fs_btn.position.y, "「操作设置」排靠下：在保存/载入下面、全屏显示上面（y=%.0f < 开关 y=%.0f）" % [ys.get("操作设置", -1.0), main._pause_fs_btn.position.y])
+	_ok(names.has("操作设置"), "Esc 菜单 →「设置」里有「操作设置」（%s）" % str(names))
+	_ok(ys.get("操作设置", 0.0) > main._pause_fs_btn.position.y and ys.get("操作设置", 0.0) < ys.get("返回", 0.0), "「操作设置」在设置里排在全屏开关下面、「返回」上面（y=%.0f）" % ys.get("操作设置", -1.0))
+	main._close_settings()
+	await _frames(2)
 
 	# ---------- 打开改键面板 ----------
 	main._open_keys_panel()
