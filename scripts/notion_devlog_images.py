@@ -46,6 +46,12 @@ MAPPING = [
     ("阶段 12：", [
         ("l2_5a_ropeslide.png", "阶段 12 · 吊着电线滑向座位（阶段 13 起已改为盆栽的藤）"),
     ]),
+    ("阶段 32：", [
+        ("s28_title_sheet.png", "阶段 32 · 标题页换字：猫啃波波黑 Bold 逐字手绘化 + 英文 Baloo 2 ExtraBold"),
+        ("s29_fonts_plain.png", "阶段 32 · 选字对比（同机位同字号）：当前 Noto / 站酷快乐体 / 站酷庆科黄油体 / 得意黑 / 龙珠体 / 猫啃麦圆体 / 猫啃波波黑"),
+        ("s29_fonts_hand.png", "阶段 32 · 手绘化变体对比（逐字旋转 + 错落 + 收字距）"),
+        ("s29_fonts_latin.png", "阶段 32 · 英文副标题备选：Noto / Fredoka Bold / Fredoka SemiBold / Baloo 2 ExtraBold"),
+    ]),
     ("阶段 31：", [
         ("s28_title_sheet.png", "阶段 31 · 标题页 landing（玩具人出逃记 / TOYS RUN）+ 选择关卡解锁 + 触屏/竖屏"),
     ]),

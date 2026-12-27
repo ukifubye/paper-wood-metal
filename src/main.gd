@@ -277,6 +277,13 @@ var _title_root: Control
 var _title_shade: ColorRect
 var _title_band_top: TextureRect
 var _title_band_bot: TextureRect
+var _font_title: Font          # 主标题字体：猫啃波波黑 Bold 子集（assets/fonts/Title.ttf）
+var _font_title_en: Font       # 英文副标题：Baloo 2 ExtraBold 子集（assets/fonts/TitleLatin.ttf）
+var _title_hand: Control       # 主标题 6 个字：逐字 Label（微旋转 + 上下错落 = 手绘感）
+var _title_chars: Array = []
+const TITLE_ROTS := [-5.0, 4.0, -3.0, 5.0, -4.0, 3.0]
+const TITLE_DYS := [6.0, -6.0, 4.0, -2.0, 7.0, -4.0]
+const TITLE_OVERLAP := 0.93
 var _title_big: Label
 var _title_en: Label
 var _title_btn_start: Button
@@ -456,6 +463,13 @@ func _set_night(on: bool) -> void:
 		_sky_fill.light_energy = 0.16 if on else 0.36
 
 # ---------- 字体（Web 必须用嵌入字体，否则中文成豆腐块） ----------
+func _load_font_or(path: String, fallback: Font) -> Font:
+	if ResourceLoader.exists(path):
+		var f = load(path)
+		if f != null:
+			return f
+	return fallback
+
 func _load_ui_font() -> Font:
 	var path := "res://assets/fonts/CJK.ttf"
 	if ResourceLoader.exists(path):
@@ -1450,17 +1464,40 @@ func _build_title() -> void:
 	_title_band_bot.stretch_mode = TextureRect.STRETCH_SCALE
 	_title_root.add_child(_title_band_bot)
 
+	_font_title = _load_font_or("res://assets/fonts/Title.ttf", _font)
+	_font_title_en = _load_font_or("res://assets/fonts/TitleLatin.ttf", _font)
+	# _title_big 只当「模板/兜底」（保存文案、量字号）；真正显示的是下面 _title_hand 的 6 个字
 	_title_big = _make_label(_title_root, 108, Color(1.0, 0.96, 0.84))
 	_title_big.text = TITLE_CN
 	_title_big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title_big.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_title_big.add_theme_font_override("font", _font_title)
 	_title_big.add_theme_color_override("font_outline_color", Color(0.22, 0.11, 0.04, 0.95))
 	_title_big.add_theme_constant_override("outline_size", 18)
 	_title_big.add_theme_color_override("font_shadow_color", Color(0.03, 0.02, 0.0, 0.55))
 	_title_big.add_theme_constant_override("shadow_offset_x", 0)
 	_title_big.add_theme_constant_override("shadow_offset_y", 8)
+	_title_big.visible = false
+	_title_hand = Control.new()
+	_title_hand.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_title_root.add_child(_title_hand)
+	_title_chars = []
+	for i in TITLE_CN.length():
+		var tl := Label.new()
+		tl.text = TITLE_CN.substr(i, 1)
+		tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tl.add_theme_font_override("font", _font_title)
+		tl.add_theme_color_override("font_color", Color(1.0, 0.96, 0.84))
+		tl.add_theme_color_override("font_outline_color", Color(0.22, 0.11, 0.04, 0.95))
+		tl.add_theme_color_override("font_shadow_color", Color(0.03, 0.02, 0.0, 0.55))
+		tl.add_theme_constant_override("shadow_offset_x", 0)
+		tl.add_theme_constant_override("shadow_offset_y", 8)
+		tl.add_theme_constant_override("shadow_outline_size", 0)
+		_title_hand.add_child(tl)
+		_title_chars.append(tl)
 
 	_title_en = _make_label(_title_root, 30, Color(1.0, 0.84, 0.52))
+	_title_en.add_theme_font_override("font", _font_title_en)
 	_title_en.text = TITLE_EN
 	_title_en.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title_en.add_theme_color_override("font_outline_color", Color(0.22, 0.11, 0.04, 0.9))
@@ -1520,7 +1557,8 @@ func _layout_title() -> void:
 	_title_big.add_theme_constant_override("outline_size", int(clampf(fs_big * 0.17, 6.0, 22.0)))
 	_title_big.position = Vector2(0, vp.y * 0.12)
 	_title_big.size = Vector2(vp.x, int(fs_big * 1.4))
-	var fs_en: int = clampi(int(vp.x / 30.0), 15, 38)
+	_layout_title_hand(vp, fs_big, vp.y * 0.12)
+	var fs_en: int = clampi(int(vp.x / 25.0), 18, 52)
 	_title_en.add_theme_font_size_override("font_size", fs_en)
 	_title_en.add_theme_constant_override("outline_size", int(clampf(fs_en * 0.25, 4.0, 10.0)))
 	_title_en.position = Vector2(0, vp.y * 0.12 + fs_big * 1.4)
@@ -1563,6 +1601,32 @@ func _layout_title() -> void:
 			yy += _title_ls_back.size.y + 18.0
 		_title_ls_panel.size = Vector2(pw, yy)
 		_title_ls_panel.position = Vector2((vp.x - pw) * 0.5, (vp.y - yy) * 0.5)
+
+## 手绘化主标题：6 个字各一个 Label，逐字微旋转 + 上下错落 + 字距收紧（0.93）
+func _layout_title_hand(vp: Vector2, fs_big: int, top: float) -> void:
+	if _title_hand == null or _title_chars.size() == 0:
+		return
+	var overlap: float = TITLE_OVERLAP
+	var ws: Array = []
+	var total: float = 0.0
+	for i in TITLE_CN.length():
+		var w: float = _font_title.get_string_size(TITLE_CN.substr(i, 1), HORIZONTAL_ALIGNMENT_LEFT, -1, fs_big).x
+		ws.append(w)
+		total += w * overlap
+	var x: float = (vp.x - total) * 0.5 - fs_big * 0.12
+	var k: float = fs_big / 130.0
+	var ol: int = int(clampf(fs_big * 0.17, 6.0, 22.0)) + 2
+	for i in _title_chars.size():
+		var l: Label = _title_chars[i]
+		l.add_theme_font_size_override("font_size", fs_big)
+		l.add_theme_constant_override("outline_size", ol)
+		l.add_theme_constant_override("shadow_offset_y", int(round(8.0 * k)))
+		var w: float = ws[i] if i < ws.size() else fs_big
+		l.size = Vector2(w + fs_big * 0.6, fs_big * 1.4)
+		l.position = Vector2(x - fs_big * 0.3, top + float(TITLE_DYS[i % TITLE_DYS.size()]) * k)
+		l.pivot_offset = l.size * 0.5
+		l.rotation_degrees = float(TITLE_ROTS[i % TITLE_ROTS.size()])
+		x += w * overlap
 
 func _show_title() -> void:
 	title_open = true

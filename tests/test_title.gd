@@ -74,6 +74,26 @@ func _run() -> void:
 	_ok(String(main._title_btn_start.text) == "开始游戏" and String(main._title_btn_levels.text) == "选择关卡", "两个按钮：开始游戏 / 选择关卡")
 	_ok(main._title_btn_start.visible and main._title_btn_levels.visible, "两个按钮可见")
 	_ok(main._title_big.get_theme_font_size("font_size") >= 60, "大标题字号够大（%d）" % main._title_big.get_theme_font_size("font_size"))
+	# ---- 手绘化主标题：6 个逐字 Label（猫啃波波黑）+ Baloo 2 ExtraBold 英文字体 ----
+	_ok(main._title_chars.size() == 6 and String(main._title_chars[0].text) == "玩" and String(main._title_chars[5].text) == "记", "主标题拆成 6 个逐字 Label（手绘化排版）")
+	_ok(not main._title_big.visible, "单条 _title_big 只当模板、不显示")
+	var any_rot := false
+	for tl in main._title_chars:
+		if absf(float((tl as Label).rotation_degrees)) > 1.0:
+			any_rot = true
+	_ok(any_rot, "每个字都有旋转（手绘感）")
+	_ok(main._font_title != main._font and main._font_title.has_char("玩".unicode_at(0)), "主标题用专用字体 Title.ttf（含「玩」）")
+	_ok(main._font_title_en != main._font and main._font_title_en.has_char(84), "英文副标题用 Baloo 2 ExtraBold（TitleLatin.ttf）")
+	var t0: Label = main._title_chars[0]
+	var t1: Label = main._title_chars[1]
+	_ok(t1.position.x - t0.position.x < t0.size.x, "逐字字距收紧（%.1f < %.1f）" % [t1.position.x - t0.position.x, t0.size.x])
+	# 标题字体 6 个字都在（不会豆腐块）
+	var bad_t := {}
+	for i in main.TITLE_CN.length():
+		var ch: int = main.TITLE_CN.unicode_at(i)
+		if not main._font_title.has_char(ch):
+			bad_t[main.TITLE_CN.substr(i, 1)] = true
+	_ok(bad_t.size() == 0, "主标题 6 个字都在 Title.ttf 里：%s" % str(bad_t.keys()))
 
 	# 镜头在标题页自己摇
 	var y0: float = float(main.cam_rig.yaw_desired)

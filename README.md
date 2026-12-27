@@ -7,7 +7,7 @@
 
 - 设计稿：`docs/design-v0.2.md` · 开发日志：`docs/devlog.md`
 - 引擎：Godot 4.7.2（GDScript，GL Compatibility，可导出 Web + macOS `.app`）
-- 已验证：逻辑测试 第一关 78/78 ✅ + 第二关 64/64 ✅ + **第三关 108/108 ✅** + **互动提示 52/52 ✅** + 触屏 UI 56/56 ✅ + 菜单/存档/字形/角色栏/提示牌 65/65 ✅ + 触屏手势 23/23 ✅ + 操作设置/键帽条 36/36 ✅ + **标题页/关卡解锁 48/48 ✅** · 输入链路（含相机相对）✅ · 相机（Q/E 旋转 / 拖动 / 平移 / 滚轮+双指缩放 / C 全局↔跟随 / V 复位）✅ · 音效（11 SFX + BGM）✅ · 美术氛围 ✅ · Web 导出 ✅ · GitHub Pages 上线 ✅
+- 已验证：逻辑测试 第一关 78/78 ✅ + 第二关 64/64 ✅ + **第三关 108/108 ✅** + **互动提示 52/52 ✅** + 触屏 UI 56/56 ✅ + 菜单/存档/字形/角色栏/提示牌 65/65 ✅ + 触屏手势 23/23 ✅ + 操作设置/键帽条 36/36 ✅ + **标题页/关卡解锁/标题字体 55/55 ✅** · 输入链路（含相机相对）✅ · 相机（Q/E 旋转 / 拖动 / 平移 / 滚轮+双指缩放 / C 全局↔跟随 / V 复位）✅ · 音效（11 SFX + BGM）✅ · 美术氛围 ✅ · Web 导出 ✅ · GitHub Pages 上线 ✅
 
 ## 运行
 
@@ -85,6 +85,9 @@ cp ../paper-wood-metal-macos.zip ~/Desktop/Paperman/paper-wood-metal-macos.zip
 
 - 背景是**实时的第一关 3D 场景**（低机位 3/4 全景，镜头左右慢慢摇 ~±26°），不是贴图——和游戏画面 100% 同一套模型/光/材质。
 - 中央大字 **玩具人出逃记** + 下面一行 **TOYS RUN**；下面两个按钮：**开始游戏**（橙）和 **选择关卡**。
+  - 主标题字体 = **猫啃波波黑 Bold**（`assets/fonts/Title.ttf`，只嵌了这 6 个字，2.6 KB）；**手绘化排版**：6 个字各是一个 Label，逐字微旋转 −5°/+4°/−3°/+5°/−4°/+3°、上下错落 ±6、字距收紧到 92.6%（`_layout_title_hand`，随字号等比缩放）。
+  - 英文名字体 = **Baloo 2 ExtraBold**（`assets/fonts/TitleLatin.ttf`，可变字体固定 wght=800，ASCII 子集）。
+  - 两款都是 SIL OFL 1.1，授权文件在 `assets/fonts/licenses/`，说明见 `assets/fonts/LICENSES.md`；重做子集：`scripts/subset_title_font.py`。
 - **开始游戏** → 直接进「已解锁的最高那一关」：第一次玩 → 第 1 关；打通第 1 关之后 → 第 2 关；依此类推（通关第 3 关后停在 3）。
 - **选择关卡** → 三行：`第一关 · 玩具箱` / `第二关 · 书桌` / `第三关 · 房间`。没解锁的灰掉、写着「（未解锁）」、点不动；**通关上一关才会解锁下一关**。下面是「返回」。
 - 进度存在 `user://progress.json`（`{"unlocked": 1..3}`），和存档 `user://save.json` 分开；`_check_win` 过关时 `_mark_cleared(level)` 写盘。
@@ -182,7 +185,7 @@ tests/test_touch.gd    手机触屏 UI 逻辑测试（51 项）
 tests/test_menu.gd     菜单与设置面板 / 存档读写 / 全屏开关 / 提示面板排版 / 汉字字形 / 角色栏 / 提示牌 测试（65 项）
 tests/test_gestures.gd 触屏镜头手势 测试（23 项：单指转镜头 / 双指平移 / 双指捏合 / UI 区不误触）
 tests/test_keys.gd     操作设置（自定义按键）+ 左下键帽提示条 测试（36 项）
-tests/test_title.gd    标题页 + 选择关卡解锁进度 测试（48 项：headless 不显示标题页 / HUD 藏起来 / 镜头锁 / 空格开始 / 关卡锁 / 通关解锁 / 进度写盘 / 回到标题 / 标题字形）
+tests/test_title.gd    标题页 + 选择关卡解锁进度 + 主标题手绘化字体 测试（55 项：headless 不显示标题页 / HUD 藏起来 / 镜头锁 / 空格开始 / 关卡锁 / 通关解锁 / 进度写盘 / 回到标题 / 标题字形）
 tests/capture_touch.gd 触屏 UI 截图（1000×460 横屏 + 竖屏遮罩）
 tests/capture.gd       截图探针（整房）
 tests/capture_chars.gd 三只主角近景截图

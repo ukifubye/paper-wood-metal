@@ -648,3 +648,16 @@
 
 **测试**：新 `tests/test_title.gd` **48/48**（headless 不进标题页 / 标题页藏 HUD 与锁镜头 / 标题文案「玩具人出逃记」「TOYS RUN」「开始游戏」「选择关卡」/ 镜头在摇 / Esc 与游戏键无效 / 空格开始进第 1 关且 HUD 回来 / 没通关时 2、3 关灰掉带「未解锁」且点了没反应 / Esc 收面板 / 通关第 1 关 → unlocked=2 且 progress.json 写盘 / 重读进度后「开始游戏」直接进第 2 关、也能回头选第 1 关 / 通关第 2 关 → 3、通关第 3 关停 3 / 菜单有「回到标题」且退出游戏仍在最底 / 回到标题后再开始直接进第 3 关 / 标题文案字形齐全 / 删进度回到 1）。`test_menu` 菜单顺序断言更新为 7 项。全量：m0 78 / l2 64 / l3 108 / glow 52 / touch 56 / menu 65 / gestures 23 / keys 36 / title 48 / input PASS。
 **真机点击验证**：`root.push_input` 真鼠标事件点在「开始游戏」上（hover 命中该 Button）→ 标题层消失、进关、HUD 回来。截图 `t1_title_fresh` / `t2_levels_fresh` / `t3_levels_all` / `t4_ingame_after_click` / `t5_title_touch` / `t6_levels_touch` / `t7_title_portrait`（480×860 竖屏）/ `t8_levels_portrait` → 拼图 `s28_title_sheet.png`（挂 Notion）。
+
+## 2026-12-23 · 阶段 32：主标题换字——猫啃波波黑 Bold（逐字手绘化）+ 英文 Baloo 2 ExtraBold
+
+**选字过程**：定了「可爱顽皮萌」的判断标准（圆头笔画 / 粗细跳动 / 字面胖 / 手写歪扭感 / OFL 可商用嵌入）→ 找 6 款 OFL 候选（站酷快乐体、站酷庆科黄油体、得意黑、龙珠体、猫啃麦圆体、猫啃波波黑）→ 用同一张标题页（同一机位同一字号同一描边）逐款渲染 `p_*.png`，再对每款做一个「手绘化」变体 `h_*.png`（逐字旋转/错落/收字距）→ 拼成 `s29_fonts_plain.png` / `s29_fonts_hand.png` / `s29_fonts_latin.png`（Fredoka Bold、Fredoka SemiBold、Baloo 2 ExtraBold）给用户挑。用户选定：**中文 猫啃波波黑 + 英文 Baloo 2 ExtraBold + 要手绘化**。
+（候选下载：google/fonts 的 OFL 目录、atelier-anchor/smiley-sans release、maoken-fonts org 的 LongZhuTi / KNMaiyuan / KNBobohei 仓库；原始字体缓存在 `build/fontsrc/`，不进仓库。）
+
+**落地**
+- `scripts/subset_title_font.py`：输出 `assets/fonts/Title.ttf`（KNBobohei-Bold → 只留「玩具人出逃记」6 字，2.6 KB）与 `assets/fonts/TitleLatin.ttf`（Baloo2[wght].ttf 用 fontTools `instantiateVariableFont({"wght": 800})` 固定成 ExtraBold 静态实例 → ASCII 子集，21 KB）。`assets/fonts/LICENSES.md` + `licenses/OFL-KNBobohei.txt` / `OFL-Baloo2.txt`（OFL 要求随字体分发授权文本）。
+- `src/main.gd`：`_load_font_or(path, fallback)`；`_build_title` 里 `_font_title = Title.ttf`、`_font_title_en = TitleLatin.ttf`；`_title_big` 降级成「模板/兜底」（`visible = false`，仍保存文案 `TITLE_CN` 并参与字号断言）；真正显示的是 `_title_hand` 里 6 个逐字 Label（同色/同描边/同阴影）。
+- `_layout_title_hand(vp, fs_big, top)`：每个字用 `_font_title.get_string_size(ch, ..., fs_big)` 量宽，推进 `w * TITLE_OVERLAP(0.93)`，整行居中；`TITLE_ROTS = [-5, 4, -3, 5, -4, 3]`、`TITLE_DYS = [6, -6, 4, -2, 7, -4]` 按 `fs_big/130` 等比缩放（竖屏 72px 时错落也跟着变小）；`pivot_offset = size/2` 绕中心转；描边 = `clamp(fs*0.17,6,22)+2`。`_layout_hud()` → `_layout_title()` 每次重排都会重算（窗口缩放/触屏切换自动适配）。
+- 英文副标题 `_title_en` 换 Baloo 2，字号 `clamp(vp.x/25, 18, 52)`（1280 宽 52px）。
+- 测试 `test_title` 48 → **55 项**：6 个逐字 Label、`_title_big` 不显示、每字有旋转、`_font_title` 是专用字体且 `has_char("玩")`、`_font_title_en` 是 Baloo 2（has 'T'）、字距收紧（相邻字中心距 < 单字宽）、6 个字都在 Title.ttf 里。全量 m0 78 / l2 64 / l3 108 / glow 52 / touch 56 / menu 65 / gestures 23 / keys 36 / title 55 / input PASS。
+- 截图复核：`t1_title_fresh`（1280×720）/ `t7_title_portrait`（480×860）/ 放大 2× 的标题区局部——字形清晰、描边不糊、无裁切、TOYS RUN 居中；拼图 `s28_title_sheet.png` 重出；对比图 `s29_fonts_plain/hand/latin.png` 留在 screenshots。
