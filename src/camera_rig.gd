@@ -86,14 +86,15 @@ func _process(delta: float) -> void:
 	if camera == null:
 		return
 	# 长按 Q / E 持续旋转（Tab 作为顺时针别名）；Z / X 连续俯仰（同 Magic_Machines 的 _process 轮询写法）
-	if Input.is_key_pressed(KEY_Q):
-		yaw_desired = wrapf(yaw_desired - ROTATE_SPEED * delta, -180.0, 180.0)
-	if Input.is_key_pressed(KEY_E) or Input.is_key_pressed(KEY_TAB):
-		yaw_desired = wrapf(yaw_desired + ROTATE_SPEED * delta, -180.0, 180.0)
-	if Input.is_key_pressed(KEY_Z):
-		tilt_by(-TILT_SPEED * delta)
-	if Input.is_key_pressed(KEY_X):
-		tilt_by(TILT_SPEED * delta)
+	if not locked:
+		if Input.is_key_pressed(KEY_Q):
+			yaw_desired = wrapf(yaw_desired - ROTATE_SPEED * delta, -180.0, 180.0)
+		if Input.is_key_pressed(KEY_E) or Input.is_key_pressed(KEY_TAB):
+			yaw_desired = wrapf(yaw_desired + ROTATE_SPEED * delta, -180.0, 180.0)
+		if Input.is_key_pressed(KEY_Z):
+			tilt_by(-TILT_SPEED * delta)
+		if Input.is_key_pressed(KEY_X):
+			tilt_by(TILT_SPEED * delta)
 	# 跟随镜头：目标点每帧贴住当前角色（位置阻尼在下面统一做）
 	if mode == MODE_FOLLOW and follow != null and is_instance_valid(follow):
 		target_desired = follow.global_position + Vector3(0.0, FOLLOW_HEIGHT, 0.0)
@@ -235,6 +236,7 @@ func toggle_mode() -> int:
 # ---------- 触屏：单指转镜头 / 双指平移 / 双指捏合缩放 ----------
 ## 由 main 注入：某个屏幕点是否落在 UI 控件上（摇杆、角色块、互动/跳/工具按钮…）。
 ## 落在 UI 上起的触摸不算镜头手势（否则点「跳」的时候拖一下就会转镜头）。
+var locked: bool = false                 # 标题页：屏蔽一切镜头输入（main 每帧自己摇镜头）
 var ui_block: Callable = Callable()
 var _blocked_touches := {}          # 这些 index 是 UI 的手指，镜头不碰
 var _one_prev := Vector2.ZERO       # 单指上一次位置
@@ -318,6 +320,8 @@ func _touch_busy() -> bool:
 	return _two_finger_active or not _touch_points.is_empty()
 
 func _unhandled_input(event: InputEvent) -> void:
+	if locked:
+		return
 	if event is InputEventScreenTouch:
 		_handle_screen_touch(event)
 		get_viewport().set_input_as_handled()

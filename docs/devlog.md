@@ -628,3 +628,23 @@
 
 **验证**：test_l3 **96 → 108 项**（新：鱼缸≥5.0 / 板≤0.6 / 泳道≥0.89 / 窗洞≥1.9、板 A↔B 来回推、纸人从 A 码头走上板不湿、纸人从板跳上 B 码头、金属人穿窗落雨棚、金属人泳道通行）；test_menu **56 → 65 项**（菜单顺序、设置面板条目/开了返回/Esc 先退设置、触屏设置字号、触屏无操作设置）；test_keys / test_glow 坐标与菜单引用同步；全量 m0 78 / l2 64 / l3 108 / glow 52 / touch 56 / menu 65 / gestures 23 / keys 36 / input PASS。字体子集 1032 → **1038** 字（新增「冒」等）。
 **截图**：`l3c_0_start`（长鱼缸开局）/ `l3c_1_stairs`（新 z 台阶）/ `l3c_2_tank`（鱼缸全景）/ `l3c_3_window`（宽窗）/ `l3c_4_menu` / `l3c_5_settings` / `l3c_6_tip1` / `l3c_7_tip2` / `l3c_8_tip_l3_4` → 拼图 `s27_iter_sheet.png`（已挂 Notion）。Web + macOS 重出拷桌面（`scripts/release_all.sh`）。
+
+## 2026-12-23 · 阶段 31：标题页（landing）+ 选择关卡解锁进度 · 英文名 Toys Run
+
+**需求**：游戏启动直接掉进第一关，没有 landing page。要一个大标题《玩具人出逃记》（英文名 **Toys Run**）的标题页，点「开始游戏」进第一关；加「选择关卡」，第一次玩只能进第 1 关，打通第 1 关后下次可以直接从第 2 关开始，依此类推。背景方案选定 **A：实时 3D 场景**（不用 AI 生图，画风天然一致、角色就是游戏里那三个模型）。
+
+**做法**
+- `src/main.gd`：新增标题页模块（`TITLE_CN = "玩具人出逃记"` / `TITLE_EN = "TOYS RUN"` / `TITLE_LEVELS = [第一关 · 玩具箱, 第二关 · 书桌, 第三关 · 房间]`）。
+  - `_build_title()` 建 CanvasLayer（layer=6，压在 HUD / 触屏 / 菜单 / 过关层之上）：全屏 Control（吃掉点击，防误触镜头）+ 轻微压暗 + 上下两条渐变压暗带（`GradientTexture2D` + 两个 TextureRect）→ 大字标题（米白 + 深棕描边 18 + 阴影）、英文副标题、主按钮「开始游戏」（橙色，`_style_title_primary`）、次按钮「选择关卡」、底部提示「按 Enter 或 空格 也可以开始」（触屏不显示）、左下 `Paper · Wood · Metal`；另建「选择关卡」面板（三行关卡按钮 + 「通关上一关才能进下一关」+ 「返回」，未解锁的 `disabled` + 灰样式 + 文案带「（未解锁）」）。
+  - `_layout_title()`：全部按视口比例算——标题字号 `clamp(vp.x / 6.6, 34, 130)`（1280 宽约 130 → 6 字 780px；480 竖屏 72），按钮宽 `clamp(vp.x*0.30, 220, 400)`、高 `clamp(vp.y*0.105, 54, 80)`；`_layout_hud()` 末尾会调它，窗口改了自动重排。`set_touch_mode()` 换触屏/键鼠时 `_build_title()` 重建。
+  - `_ready()`：`_load_progress()` → `_build_title()` → `goto_level(1)` → **只有非 headless 才 `_show_title()`**（`DisplayServer.get_name() != "headless"`，这样 9 个无头测试里的「_ready 后就在第一关」假设全部不破）。
+  - `_show_title()`：藏 HUD 层 / 触屏层 / 过关层 / 菜单层，清 toast、`InputState.reset()`、三只 `active=false`；相机 `set_home(Vector3(-0.1, 1.05, 0.5), 28°, 15.5)` 低机位全景 + `locked = true`；`_process` 开头标题页分支：`cam_rig.yaw_desired = sin(t * 0.30) * 26°` 左右慢摇。`_hide_title()` 反向还原（`_role_bar/_key_hints` 按 `touch_mode` 恢复）。`goto_level()` 进来时若标题页开着自动 `_hide_title()`。
+  - 输入：`_input` 标题页直接 return；`_unhandled_input` 标题页只认 Enter/KP_Enter/空格 = 开始/收面板、Esc = 收「选择关卡」；`toggle_pause()` 标题页不响应。
+  - 进度：`PROGRESS_PATH = "user://progress.json"`，`_load_progress() / _save_progress() / _mark_cleared(n)`（`n >= unlocked` 且 <3 → `unlocked = n+1` 写盘；通关第 3 关停在 3）；`_check_win()` 里 `won = true` 后立刻 `_mark_cleared(level)`。
+  - `_title_start()`（= 进 `unlocked_level`）、`_title_pick_level(n)`（`n > unlocked` 直接拒）、`_open_level_select() / _close_level_select()`。
+  - 菜单：加「回到标题」（排在「设置」下面、「退出游戏」仍在最底）：`_menu_go_title()` = 关菜单 → `goto_level(1)` → `_show_title()`。
+- `src/camera_rig.gd`：加 `var locked := false`——`_process` 里 Q/E/Tab/Z/X 轮询包进 `if not locked:`，`_unhandled_input` 开头 `if locked: return`（标题页拖拽/触摸/滚轮都不动镜头）。
+- 字体子集重跑：1034 字（`scripts/subset_font.py` 扫源码，标题/按钮/关卡名/提示文案的字自动进；ASCII 全含所以 TOYS RUN 没问题）+ `--import`。
+
+**测试**：新 `tests/test_title.gd` **48/48**（headless 不进标题页 / 标题页藏 HUD 与锁镜头 / 标题文案「玩具人出逃记」「TOYS RUN」「开始游戏」「选择关卡」/ 镜头在摇 / Esc 与游戏键无效 / 空格开始进第 1 关且 HUD 回来 / 没通关时 2、3 关灰掉带「未解锁」且点了没反应 / Esc 收面板 / 通关第 1 关 → unlocked=2 且 progress.json 写盘 / 重读进度后「开始游戏」直接进第 2 关、也能回头选第 1 关 / 通关第 2 关 → 3、通关第 3 关停 3 / 菜单有「回到标题」且退出游戏仍在最底 / 回到标题后再开始直接进第 3 关 / 标题文案字形齐全 / 删进度回到 1）。`test_menu` 菜单顺序断言更新为 7 项。全量：m0 78 / l2 64 / l3 108 / glow 52 / touch 56 / menu 65 / gestures 23 / keys 36 / title 48 / input PASS。
+**真机点击验证**：`root.push_input` 真鼠标事件点在「开始游戏」上（hover 命中该 Button）→ 标题层消失、进关、HUD 回来。截图 `t1_title_fresh` / `t2_levels_fresh` / `t3_levels_all` / `t4_ingame_after_click` / `t5_title_touch` / `t6_levels_touch` / `t7_title_portrait`（480×860 竖屏）/ `t8_levels_portrait` → 拼图 `s28_title_sheet.png`（挂 Notion）。

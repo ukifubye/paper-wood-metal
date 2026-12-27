@@ -264,6 +264,32 @@ var _pause_touch_built: bool = false
 var _win_bg: ColorRect
 var _touch: CanvasLayer
 var _win_layer: CanvasLayer
+# ---------- 标题页（landing）----------
+const TITLE_CN := "玩具人出逃记"
+const TITLE_EN := "TOYS RUN"
+const TITLE_LEVELS := ["第一关 · 玩具箱", "第二关 · 书桌", "第三关 · 房间"]
+var title_open: bool = false
+var title_ls_open: bool = false
+var unlocked_level: int = 1
+var _hud_layer: CanvasLayer
+var _title_layer: CanvasLayer
+var _title_root: Control
+var _title_shade: ColorRect
+var _title_band_top: TextureRect
+var _title_band_bot: TextureRect
+var _title_big: Label
+var _title_en: Label
+var _title_btn_start: Button
+var _title_btn_levels: Button
+var _title_hint: Label
+var _title_ver: Label
+var _title_ls_panel: Panel
+var _title_ls_btns: Array = []
+var _title_ls_back: Button
+var _title_ls_head: Label
+var _title_ls_note: Label
+var _title_touch_built: bool = false
+var _title_t: float = 0.0
 var _font: Font
 var cam_rig: Node
 var audio: Node
@@ -288,7 +314,11 @@ func _ready() -> void:
 		cam_rig.ui_block = Callable(_touch, "ui_owns")     # 单指转镜头/双指平移缩放 只从「非 UI 区域」起手
 	get_viewport().size_changed.connect(_layout_hud)
 	_web_auto_fullscreen()
+	_load_progress()
+	_build_title()
 	goto_level(1)
+	if DisplayServer.get_name() != "headless":
+		_show_title()
 
 # ---------- 关卡切换 ----------
 func _spawn_of(k: int) -> Vector3:
@@ -368,6 +398,8 @@ func _reset_level_state() -> void:
 
 ## 进第 n 关（重建场景 + 复位状态 + 角色回出生点）。reset_room 也走这里。
 func goto_level(n: int) -> void:
+	if title_open:
+		_hide_title()
 	level = n
 	for ch in _lvl.get_children():
 		_lvl.remove_child(ch)
@@ -1017,6 +1049,7 @@ func _build_hud() -> void:
 	var layer := CanvasLayer.new()
 	layer.name = "Hud"
 	add_child(layer)
+	_hud_layer = layer
 
 	# 左上：三张角色卡（键帽 1/2/3 + 图标 + 中文名；当前那张亮底橙边 + 「当前」标签 + 天性），底下一条「按 1 / 2 / 3 切换角色 · 跟随镜头 · 静音」
 	_role_bar = RoleBar.new()
@@ -1144,6 +1177,8 @@ func _build_pause_panel(layer: CanvasLayer) -> void:
 	_make_button(_pause_panel, "载入游戏", fs, Vector2(pad, y), Vector2(bw, bh), _menu_load)
 	y += bh + gap
 	_make_button(_pause_panel, "设置", fs, Vector2(pad, y), Vector2(bw, bh), _open_settings)
+	y += bh + gap
+	_make_button(_pause_panel, "回到标题", fs, Vector2(pad, y), Vector2(bw, bh), _menu_go_title)
 	y += bh + gap
 	_make_button(_pause_panel, "退出游戏", fs, Vector2(pad, y), Vector2(bw, bh), _menu_quit)
 	y += bh + gap
@@ -1310,7 +1345,7 @@ func _is_gameplay_key(kc: int) -> bool:
 	return kc in [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_SPACE]
 
 func toggle_pause() -> void:
-	if _pause_panel == null:
+	if _pause_panel == null or title_open:
 		return
 	if not pause_open and _keys_open:
 		_close_keys_panel()
@@ -1342,8 +1377,297 @@ func _settings_mute(on: bool) -> void:
 		audio.toggle_mute()
 	_update_hud()
 
+# ---------- 标题页（landing）：大标题 + 开始游戏 + 选择关卡（进度存 user://progress.json）----------
+func _load_progress() -> void:
+	unlocked_level = 1
+	if FileAccess.file_exists(PROGRESS_PATH):
+		var f := FileAccess.open(PROGRESS_PATH, FileAccess.READ)
+		if f != null:
+			var d = JSON.parse_string(f.get_as_text())
+			f.close()
+			if typeof(d) == TYPE_DICTIONARY:
+				unlocked_level = clampi(int(d.get("unlocked", 1)), 1, 3)
+
+func _save_progress() -> void:
+	var f := FileAccess.open(PROGRESS_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify({"unlocked": unlocked_level}))
+		f.close()
+
+## 通关第 n 关 → 解锁下一关（通关第三关后停在 3）
+func _mark_cleared(n: int) -> void:
+	if n >= unlocked_level and unlocked_level < 3:
+		unlocked_level = mini(3, n + 1)
+		_save_progress()
+
+func _style_title_primary(b: Button) -> void:
+	b.add_theme_stylebox_override("normal", _btn_style(Color(0.93, 0.48, 0.20, 0.97), Color(1.0, 0.88, 0.62), 22))
+	b.add_theme_stylebox_override("hover", _btn_style(Color(1.0, 0.58, 0.26, 1.0), Color(1.0, 0.94, 0.74), 22))
+	b.add_theme_stylebox_override("pressed", _btn_style(Color(0.78, 0.38, 0.14, 1.0), Color(1.0, 0.88, 0.62), 22))
+	b.add_theme_color_override("font_color", Color(1.0, 0.97, 0.88))
+	b.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 1.0))
+
+func _title_gradient(flip: bool) -> GradientTexture2D:
+	var g := Gradient.new()
+	g.set_color(0, Color(0.95, 0.95, 0.95, 0.0) if flip else Color(0.04, 0.025, 0.01, 0.72))
+	g.set_color(1, Color(0.04, 0.025, 0.01, 0.72) if flip else Color(0.95, 0.95, 0.95, 0.0))
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.width = 4
+	gt.height = 128
+	gt.fill_from = Vector2(0.0, 0.0)
+	gt.fill_to = Vector2(0.0, 1.0)
+	return gt
+
+func _build_title() -> void:
+	if _title_layer != null:
+		_title_layer.queue_free()
+		_title_layer = null
+	_title_ls_btns = []
+	_title_touch_built = touch_mode
+	var big: bool = touch_mode
+	_title_layer = CanvasLayer.new()
+	_title_layer.name = "Title"
+	_title_layer.layer = 6
+	_title_layer.visible = title_open
+	add_child(_title_layer)
+	_title_root = Control.new()
+	_title_root.mouse_filter = Control.MOUSE_FILTER_STOP
+	_title_root.size = Vector2(1280, 720)
+	_title_layer.add_child(_title_root)
+	_title_shade = ColorRect.new()
+	_title_shade.color = Color(0.06, 0.04, 0.02, 0.16)
+	_title_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_title_root.add_child(_title_shade)
+	_title_band_top = TextureRect.new()
+	_title_band_top.texture = _title_gradient(false)
+	_title_band_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_title_band_top.stretch_mode = TextureRect.STRETCH_SCALE
+	_title_root.add_child(_title_band_top)
+	_title_band_bot = TextureRect.new()
+	_title_band_bot.texture = _title_gradient(true)
+	_title_band_bot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_title_band_bot.stretch_mode = TextureRect.STRETCH_SCALE
+	_title_root.add_child(_title_band_bot)
+
+	_title_big = _make_label(_title_root, 108, Color(1.0, 0.96, 0.84))
+	_title_big.text = TITLE_CN
+	_title_big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_title_big.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_title_big.add_theme_color_override("font_outline_color", Color(0.22, 0.11, 0.04, 0.95))
+	_title_big.add_theme_constant_override("outline_size", 18)
+	_title_big.add_theme_color_override("font_shadow_color", Color(0.03, 0.02, 0.0, 0.55))
+	_title_big.add_theme_constant_override("shadow_offset_x", 0)
+	_title_big.add_theme_constant_override("shadow_offset_y", 8)
+
+	_title_en = _make_label(_title_root, 30, Color(1.0, 0.84, 0.52))
+	_title_en.text = TITLE_EN
+	_title_en.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_title_en.add_theme_color_override("font_outline_color", Color(0.22, 0.11, 0.04, 0.9))
+	_title_en.add_theme_constant_override("outline_size", 8)
+
+	_title_btn_start = _make_button(_title_root, "开始游戏", 38, Vector2.ZERO, Vector2(340, 78), _title_start)
+	_style_title_primary(_title_btn_start)
+	_title_btn_levels = _make_button(_title_root, "选择关卡", 28, Vector2.ZERO, Vector2(340, 64), _open_level_select)
+
+	_title_hint = _make_label(_title_root, 18, Color(0.98, 0.92, 0.78))
+	_title_hint.text = "按 Enter 或 空格 也可以开始"
+	_title_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_title_hint.add_theme_color_override("font_outline_color", Color(0.10, 0.06, 0.03, 0.85))
+	_title_hint.add_theme_constant_override("outline_size", 6)
+	_title_hint.visible = not big
+
+	_title_ver = _make_label(_title_root, 15, Color(0.92, 0.85, 0.70, 0.85))
+	_title_ver.text = "Paper · Wood · Metal"
+	_title_ver.add_theme_color_override("font_outline_color", Color(0.10, 0.06, 0.03, 0.7))
+	_title_ver.add_theme_constant_override("outline_size", 4)
+
+	# 选择关卡面板
+	_title_ls_panel = Panel.new()
+	_title_ls_panel.add_theme_stylebox_override("panel", _btn_style(Color(0.17, 0.12, 0.07, 0.97), Color(0.80, 0.63, 0.38), 18))
+	_title_ls_panel.visible = false
+	_title_root.add_child(_title_ls_panel)
+	_title_ls_head = _make_label(_title_ls_panel, 28 if big else 22, Color(0.95, 0.84, 0.62))
+	_title_ls_head.text = "选择关卡"
+	_title_ls_head.position = Vector2(26, 14)
+	var fs: int = 26 if big else 18
+	var bh: float = 62.0 if big else 48.0
+	var gap: float = 10.0 if big else 8.0
+	for i in 3:
+		var b := _make_button(_title_ls_panel, TITLE_LEVELS[i], fs, Vector2(24, 0), Vector2(100, bh), Callable(self, "_title_pick_level").bind(i + 1))
+		b.add_theme_stylebox_override("disabled", _btn_style(Color(0.21, 0.17, 0.13, 0.90), Color(0.42, 0.36, 0.28), 10))
+		b.add_theme_color_override("font_disabled_color", Color(0.62, 0.55, 0.44))
+		_title_ls_btns.append(b)
+	_title_ls_note = _make_label(_title_ls_panel, 14 if big else 12, Color(0.64, 0.55, 0.42))
+	_title_ls_note.text = "通关上一关才能进下一关"
+	_title_ls_back = _make_button(_title_ls_panel, "返回", fs, Vector2(24, 0), Vector2(100, bh), _close_level_select)
+	_layout_title()
+
+func _layout_title() -> void:
+	if _title_root == null:
+		return
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	_title_root.size = vp
+	_title_shade.position = Vector2.ZERO
+	_title_shade.size = vp
+	var band_h: float = vp.y * 0.46
+	_title_band_top.position = Vector2(0, 0)
+	_title_band_top.size = Vector2(vp.x, band_h)
+	_title_band_bot.position = Vector2(0, vp.y - band_h)
+	_title_band_bot.size = Vector2(vp.x, band_h)
+	var fs_big: int = clampi(int(vp.x / 6.6), 34, 130)
+	_title_big.add_theme_font_size_override("font_size", fs_big)
+	_title_big.add_theme_constant_override("outline_size", int(clampf(fs_big * 0.17, 6.0, 22.0)))
+	_title_big.position = Vector2(0, vp.y * 0.12)
+	_title_big.size = Vector2(vp.x, int(fs_big * 1.4))
+	var fs_en: int = clampi(int(vp.x / 30.0), 15, 38)
+	_title_en.add_theme_font_size_override("font_size", fs_en)
+	_title_en.add_theme_constant_override("outline_size", int(clampf(fs_en * 0.25, 4.0, 10.0)))
+	_title_en.position = Vector2(0, vp.y * 0.12 + fs_big * 1.4)
+	_title_en.size = Vector2(vp.x, int(fs_en * 1.7))
+	var bw: float = clampf(vp.x * 0.30, 220.0, 400.0)
+	var bh: float = clampf(vp.y * 0.105, 54.0, 80.0)
+	var gap: float = bh * 0.24
+	var bh2: float = bh * 0.82
+	var y: float = vp.y * 0.60
+	_title_btn_start.size = Vector2(bw, bh)
+	_title_btn_start.position = Vector2((vp.x - bw) * 0.5, y)
+	_title_btn_start.add_theme_font_size_override("font_size", int(clampf(bh * 0.50, 22.0, 40.0)))
+	_title_btn_levels.size = Vector2(bw, bh2)
+	_title_btn_levels.position = Vector2((vp.x - bw) * 0.5, y + bh + gap)
+	_title_btn_levels.add_theme_font_size_override("font_size", int(clampf(bh2 * 0.48, 18.0, 30.0)))
+	var fs_hint: int = int(clampf(vp.x / 62.0, 12.0, 20.0))
+	_title_hint.add_theme_font_size_override("font_size", fs_hint)
+	_title_hint.position = Vector2(0, y + bh + gap + bh2 + gap * 0.9)
+	_title_hint.size = Vector2(vp.x, int(fs_hint * 1.6))
+	_title_ver.position = Vector2(22, vp.y - 30)
+	_title_ver.size = Vector2(320, 20)
+	# 选择关卡面板
+	if _title_ls_panel != null:
+		var pw: float = clampf(vp.x * 0.42, 300.0, 520.0)
+		var pad: float = 24.0
+		var pw2: float = pw - pad * 2.0
+		var yy: float = 54.0
+		for b in _title_ls_btns:
+			var bb: Button = b
+			bb.position = Vector2(pad, yy)
+			bb.size = Vector2(pw2, bb.size.y)
+			yy += bb.size.y + 8.0
+		if _title_ls_note != null:
+			_title_ls_note.position = Vector2(pad + 4, yy + 2.0)
+			_title_ls_note.size = Vector2(pw2, 20.0)
+		yy += 28.0
+		if _title_ls_back != null:
+			_title_ls_back.position = Vector2(pad, yy)
+			_title_ls_back.size = Vector2(pw2, _title_ls_back.size.y)
+			yy += _title_ls_back.size.y + 18.0
+		_title_ls_panel.size = Vector2(pw, yy)
+		_title_ls_panel.position = Vector2((vp.x - pw) * 0.5, (vp.y - yy) * 0.5)
+
+func _show_title() -> void:
+	title_open = true
+	title_ls_open = false
+	tips_open = false
+	help_open = false
+	if pause_open:
+		pause_open = false
+		settings_open = false
+	InputState.reset()
+	for key in chars:
+		var c = chars[key]
+		c.active = false
+		c.velocity = Vector3.ZERO
+		c.in_wind = false
+		c.in_water = false
+	_toast_show = false
+	if _toast_bg != null:
+		_toast_bg.visible = false
+	if _toast_lbl != null:
+		_toast_lbl.visible = false
+	if _hud_layer != null:
+		_hud_layer.visible = false
+	if _touch != null:
+		_touch.visible = false
+	if _win_layer != null:
+		_win_layer.visible = false
+	if _pause_layer != null:
+		_pause_layer.visible = false
+	if _title_layer != null:
+		_title_layer.visible = true
+	if _title_ls_panel != null:
+		_title_ls_panel.visible = false
+	# 背景：关卡场景里低机位 3/4 全景，镜头左右慢慢摇
+	_title_t = 0.0
+	if cam_rig != null:
+		cam_rig.set_home(Vector3(-0.1, 1.05, 0.5), 28.0, 15.5)
+		cam_rig.yaw_desired = 0.0
+		cam_rig.locked = true
+	if audio != null:
+		audio.set_gliding(false)
+	_layout_hud()
+
+func _hide_title() -> void:
+	if not title_open:
+		return
+	title_open = false
+	title_ls_open = false
+	if _title_layer != null:
+		_title_layer.visible = false
+	if _hud_layer != null:
+		_hud_layer.visible = true
+	if _touch != null:
+		_touch.visible = true
+	if _pause_layer != null:
+		_pause_layer.visible = true
+	if cam_rig != null:
+		cam_rig.locked = false
+	if _role_bar != null:
+		_role_bar.visible = not touch_mode
+	if _key_hints != null:
+		_key_hints.visible = not touch_mode
+
+func _title_start() -> void:
+	if not title_open:
+		return
+	if audio != null:
+		audio.play("switch", 1.0, -4.0)
+	_hide_title()
+	goto_level(unlocked_level)
+
+func _open_level_select() -> void:
+	if not title_open:
+		return
+	title_ls_open = true
+	for i in _title_ls_btns.size():
+		var b: Button = _title_ls_btns[i]
+		var un: bool = (i + 1) <= unlocked_level
+		b.disabled = not un
+		b.text = TITLE_LEVELS[i] if un else TITLE_LEVELS[i] + "（未解锁）"
+	if _title_ls_panel != null:
+		_title_ls_panel.visible = true
+
+func _close_level_select() -> void:
+	title_ls_open = false
+	if _title_ls_panel != null:
+		_title_ls_panel.visible = false
+
+func _title_pick_level(n: int) -> void:
+	if not title_open or n < 1 or n > unlocked_level:
+		return
+	if audio != null:
+		audio.play("switch", 1.0, -4.0)
+	_hide_title()
+	goto_level(n)
+
+func _menu_go_title() -> void:
+	if pause_open:
+		toggle_pause()
+	goto_level(1)
+	_show_title()
+
 # ---------- 存档（存玩家本机：user://save.json）----------
 const SAVE_PATH := "user://save.json"
+const PROGRESS_PATH := "user://progress.json"      # 通关进度：unlocked = 已解锁到第几关（1..3）
 
 func has_save() -> bool:
 	return FileAccess.file_exists(SAVE_PATH)
@@ -1569,6 +1893,8 @@ func set_touch_mode(on: bool) -> void:
 	touch_mode = on
 	if _pause_layer != null and _pause_touch_built != on:
 		_build_pause_panel(_pause_layer)          # 触屏：菜单字号更大、全屏显示那一行最大
+	if _title_layer != null and _title_touch_built != on:
+		_build_title()
 	if _role_bar != null:
 		_role_bar.visible = not on
 	if _key_hints != null:
@@ -1610,6 +1936,7 @@ func _layout_hud() -> void:
 	if _win_sub != null:
 		_win_sub.position = Vector2(0.0, vp.y * 0.34 + 128.0)
 		_win_sub.size = Vector2(vp.x, 50.0)
+	_layout_title()
 
 # ---------- 提示（💡）：按 H（或触屏右上灯泡）展开，一层一条逐步解锁 ----------
 func toggle_tips() -> void:
@@ -1744,6 +2071,8 @@ func _tip_next_step() -> String:
 # ---------- 输入 ----------
 ## 触屏：通关后点一下屏幕 → 下一站（放 _input 而不是 _unhandled_input：camera_rig 会先吃掉 ScreenTouch）
 func _input(event: InputEvent) -> void:
+	if title_open:
+		return
 	if event is InputEventKey:
 		var k := event as InputEventKey
 		if k.pressed and not k.echo:
@@ -1774,6 +2103,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not ke.pressed or ke.echo:
 		return
 	var kc: int = ke.keycode
+	if title_open:
+		if kc == KEY_ENTER or kc == KEY_KP_ENTER or kc == KEY_SPACE:
+			if title_ls_open:
+				_close_level_select()
+			else:
+				_title_start()
+		elif kc == KEY_ESCAPE and title_ls_open:
+			_close_level_select()
+		return
 	if _rebind_action != "":
 		return                                    # 正在等新键：由 _input 收走
 	if _keys_open:
@@ -1840,6 +2178,11 @@ func set_active(k: int, force: bool = false) -> void:
 
 # ---------- 每帧 ----------
 func _process(delta: float) -> void:
+	if title_open:
+		_title_t += delta
+		if cam_rig != null:
+			cam_rig.yaw_desired = sin(_title_t * 0.30) * 26.0
+		return
 	_rattle_cd = maxf(0.0, _rattle_cd - delta)
 	_light_cd = maxf(0.0, _light_cd - delta)
 	for sk in _shock_cd:
@@ -2073,6 +2416,7 @@ func _check_win() -> void:
 		if level == 3 and c.position.y > 0.3:
 			return
 	won = true
+	_mark_cleared(level)
 	audio.set_gliding(false)
 	audio.set_fan(false)
 	audio.play("win", 1.0, 0.0)

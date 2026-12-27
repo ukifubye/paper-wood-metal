@@ -47,7 +47,7 @@ func _run() -> void:
 		if ch is Button:
 			names.append(String((ch as Button).text))
 	print("  菜单按钮: ", names)
-	_ok(names == ["继续游戏", "重开本关", "保存游戏", "载入游戏", "设置", "退出游戏"], "菜单按钮与顺序：继续游戏 → 重开本关 → 保存游戏 → 载入游戏 → 设置 → 退出游戏（%s）" % str(names))
+	_ok(names == ["继续游戏", "重开本关", "保存游戏", "载入游戏", "设置", "回到标题", "退出游戏"], "菜单按钮与顺序：继续游戏 → 重开本关 → 保存游戏 → 载入游戏 → 设置 → 回到标题 → 退出游戏（%s）" % str(names))
 	_ok(names.size() > 0 and names[names.size() - 1] == "退出游戏", "「退出游戏」在菜单最底下")
 	# 「设置」子面板：静音 / 全屏显示 / 操作设置 / 返回
 	var snames: Array = []
